@@ -233,6 +233,20 @@ test("a login saved for a host isn't sent over plain http, and the command says 
   assert.match(r.stderr, /not sending the login for outpost\.acme\.test over http:/);
 });
 
+test("a command that talks to a host, with no URL or a bare --url, says it needs one", async () => {
+  for (const args of [["deploy", "apps/x"], ["records"], ["schedules", "--url"], ["login", "--url"]]) {
+    const r = await cli(args, { LEGIBLE_APP_URL: "" });
+    assert.equal(r.code, 1, args.join(" "));
+    assert.match(r.stderr, new RegExp(`^legible-app ${args[0]} needs --url URL \\(or LEGIBLE_APP_URL\\)`), args.join(" "));
+  }
+  // LEGIBLE_APP_URL is enough.
+  log = [];
+  mkdirSync(join(cfg, "legible-app"), { recursive: true });
+  writeFileSync(file(), JSON.stringify({ token: TOKEN, user: USER, exp: exp() }), { mode: 0o600 });
+  const r = await cli(["access-log"], { LEGIBLE_APP_URL: base });
+  assert.equal(r.code, 0, r.stderr);
+});
+
 test("logout removes the token file", async () => {
   await login(base, { open: browser() });
   assert.equal(logout(base), true);

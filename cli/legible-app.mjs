@@ -92,6 +92,12 @@ export async function run(argv, commands = {}) {
   const [cmd, target] = o._;
   const extra = Object.hasOwn(commands, cmd) ? commands[cmd] : null;
   const url = one(o, "url", "LEGIBLE_APP_URL");
+  // The commands that talk to a host say so when they have no URL (or a bare
+  // --url), rather than failing somewhere further in on `undefined`.
+  const toHost = extra?.login || ["deploy", "records", "access-log", "keys", "schedules", "install", "publishers", "publish", "login"].includes(cmd);
+  if (toHost && (typeof url !== "string" || url === "")) {
+    throw new Error(`legible-app ${cmd} needs --url URL (or LEGIBLE_APP_URL), e.g. --url https://outpost.example.com`);
+  }
   // A saved login that has expired, or that would go over plain http, stops
   // the commands that send a token rather than quietly sending LEGIBLE_APP_TOKEN
   // (the deploy token, which names nobody) instead. --token is used as given.
@@ -167,7 +173,6 @@ export async function run(argv, commands = {}) {
     return;
   }
   if (cmd === "keys") {
-    if (!url) throw new Error("legible-app keys needs --url");
     if (target === "rotate") {
       const r = await call(url, token, "/api/keys/rotate", { method: "POST" });
       console.log(`rotated: records are signed with key ${r.keyId} from now on; key ${r.previous} is retired and what it signed still verifies`);
@@ -196,7 +201,6 @@ export async function run(argv, commands = {}) {
     return;
   }
   if (cmd === "schedules") {
-    if (!url) throw new Error("legible-app schedules needs --url");
     const rows = await call(url, token, "/api/schedules");
     if (o.json?.[0]) { console.log(JSON.stringify(rows, null, 2)); return; }
     for (const r of rows) {
@@ -208,7 +212,6 @@ export async function run(argv, commands = {}) {
   }
   if (cmd === "login") {
     const { login } = await import("./login.mjs");
-    if (!url) throw new Error("legible-app login needs --url");
     const { user, exp } = await login(url, { paste: Boolean(o.paste) });
     console.log(`signed in to ${new URL(url).host} as ${user.name ?? user.sub} (${user.email ?? "no email"}), ${user.tier}, until ${new Date(exp * 1000).toISOString()}`);
     return;
@@ -221,7 +224,6 @@ export async function run(argv, commands = {}) {
   }
   if (cmd === "access-log") {
     const { exportLog, note } = await import("./access-log.mjs");
-    if (!url) throw new Error("legible-app access-log needs --url");
     if (target === "note") {
       const reason = one(o, "reason");
       if (typeof reason !== "string" || !reason.trim()) throw new Error("legible-app access-log note needs --reason TEXT");
