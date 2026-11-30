@@ -1,8 +1,8 @@
-// Where the runtime that `outpost dev` and `outpost check` start is: the
+// Where the runtime that `legible-app dev` and `legible-app check` start is: the
 // reference runtime's checkout (celld, the platform, the signer and the egress
 // proxy), Monorail's outposts repository.
 // Found at run time, never imported, so this package holds nothing of it.
-// ADR 0001 decision 2 replaces it with the Outpost runtime's own --dev.
+// Until the reference runtime (outpostd) has a --dev of its own.
 //
 // OUTPOST_RUNTIME_DIR, else the first folder above this package, or above
 // the current one, that holds one.
@@ -27,7 +27,7 @@ export function runtimeDir() {
     return resolve(given);
   }
   const found = above(dirname(fileURLToPath(import.meta.url))) ?? above(process.cwd());
-  if (!found) throw new Error("outpost dev and outpost check need a runtime to start: an outposts checkout, found above this CLI or the current folder, or named by OUTPOST_RUNTIME_DIR");
+  if (!found) throw new Error("legible-app dev and legible-app check need a runtime to start: an outposts checkout, found above this CLI or the current folder, or named by OUTPOST_RUNTIME_DIR");
   return found;
 }
 

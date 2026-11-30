@@ -1,10 +1,10 @@
 // Build an app into the bundle the platform loads: its code as one ES module,
 // its static files if it has any, and the manifest with the hash of both.
 //
-//   <app>/.outpost/bundle.json    { manifest, code, assets: { path: file hash } }
-//   <app>/.outpost/files/<hash>   each static file, once, named by its SHA-256
+//   <app>/.legible-app/bundle.json    { manifest, code, assets: { path: file hash } }
+//   <app>/.legible-app/files/<hash>   each static file, once, named by its SHA-256
 //
-// A deploy uploads the files the outpost doesn't have, then sends bundle.json.
+// A deploy uploads the files the host doesn't have, then sends bundle.json.
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -173,11 +173,11 @@ function fixedPaths(appDir, realOf) {
     throw new Error(`${real}: outside the app and this repository, so the build would depend on where it ran`);
   };
   return {
-    name: "outpost-fixed-paths",
+    name: "legible-app-fixed-paths",
     setup(b) {
       b.onResolve({ filter: /.*/ }, async (args) => {
         if (args.pluginData?.real) return undefined;
-        const importer = args.namespace === "outpost" ? args.pluginData?.importer : args.importer;
+        const importer = args.namespace === "legible-app" ? args.pluginData?.importer : args.importer;
         const r = await b.resolve(args.path, {
           kind: args.kind, resolveDir: args.resolveDir, importer, pluginData: { real: true },
         });
@@ -185,9 +185,9 @@ function fixedPaths(appDir, realOf) {
         if (r.external || r.namespace !== "file") return r;
         const named = label(r.path);
         realOf.set(named, realpathSync(r.path));
-        return { path: named, namespace: "outpost", pluginData: { real: r.path }, sideEffects: r.sideEffects };
+        return { path: named, namespace: "legible-app", pluginData: { real: r.path }, sideEffects: r.sideEffects };
       });
-      b.onLoad({ filter: /.*/, namespace: "outpost" }, (args) => {
+      b.onLoad({ filter: /.*/, namespace: "legible-app" }, (args) => {
         const real = args.pluginData.real;
         return {
           contents: readFileSync(real),
@@ -296,7 +296,7 @@ export function noticesComment(notices) {
   return `/*!\n${lines.map((l) => ` * ${l}`.trimEnd().replaceAll("*/", "* /")).join("\n")}\n */\n`;
 }
 
-// Builds into <app>/.outpost and returns { dir: that folder, manifest, code, assets, sbom }.
+// Builds into <app>/.legible-app and returns { dir: that folder, manifest, code, assets, sbom }.
 export async function buildApp(appDir) {
   const dir = resolve(appDir);
   const manifest = JSON.parse(readFileSync(join(dir, "legible-app.json"), "utf8"));
@@ -315,7 +315,7 @@ export async function buildApp(appDir) {
   // part of the code, so the bundle's hash covers it.
   const code = noticesComment(codeComponents(result.metafile, realOf).notices) + result.outputFiles[0].text;
 
-  const outDir = join(dir, ".outpost");
+  const outDir = join(dir, ".legible-app");
   rmSync(join(outDir, "files"), { recursive: true, force: true });
   mkdirSync(join(outDir, "files"), { recursive: true });
   const assets = {};

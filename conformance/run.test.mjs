@@ -1,6 +1,6 @@
 // The conformance runner: every case in conformance/cases/ against one runtime.
 //
-//   npm run conformance                       # against outpost dev, as TAP
+//   npm run conformance                       # against legible-app dev, as TAP
 //   CONFORMANCE_ADAPTER=./my-adapter.mjs node --test --test-reporter=tap conformance/run.test.mjs
 //
 // conformance/README.md says what a case and an adapter are. Each guarantee
@@ -185,7 +185,7 @@ function keyOf(name) {
   return keys.get(name);
 }
 
-// A release's bytes, as a publisher packs it with `outpost release`: the app
+// A release's bytes, as a publisher packs it with `legible-app release`: the app
 // in apps/<app> (probe-release by default) under the id and version given,
 // signed with key (unsigned without one). damage "tamper" changes a byte of
 // the app's bundle after signing; "substitute" puts in its place the bundle of
@@ -207,13 +207,13 @@ async function releaseOf(spec, vars) {
     if (spec.damage === "substitute") {
       const other = appCopy(spec.app ?? "probe-release", { id: manifest.id, version: manifest.version + 100 });
       await buildApp(other.dir);
-      args.push(join(other.dir, ".outpost", "bundle.json"));
+      args.push(join(other.dir, ".legible-app", "bundle.json"));
     }
     const r = spawnSync(process.execPath, args);
     if (r.status !== 0) throw new Error(`tampering with a release failed: ${r.stderr}`);
     zip = readFileSync(join(dir, "tampered.zip"));
   }
-  if (spec.bundleHashAs) vars[spec.bundleHashAs] = JSON.parse(readFileSync(join(dir, ".outpost", "bundle.json"), "utf8")).manifest.bundleHash;
+  if (spec.bundleHashAs) vars[spec.bundleHashAs] = JSON.parse(readFileSync(join(dir, ".legible-app", "bundle.json"), "utf8")).manifest.bundleHash;
   return zip;
 }
 
@@ -401,7 +401,7 @@ function matches(actual, want, fillText) {
   return actual === want;
 }
 
-// The outpost's records export: for each object listed, some record has
+// The host's records export: for each object listed, some record has
 // everything it names.
 function checkRecords(res, wants, app, vars, at) {
   const records = JSON.parse(res.body).records;
@@ -422,7 +422,7 @@ function canonical(value) {
 }
 
 // recordsVerified: every record on the page is signed, Ed25519, by a key in
-// the outpost's key set, over the record without signature and seq.
+// the host's key set, over the record without signature and seq.
 async function verifyRecords(res, at) {
   const records = JSON.parse(res.body).records;
   const set = await runtime.request(`${runtime.url(null)}/.well-known/legible-records/keys.json`, { method: "GET", headers: {} });
@@ -503,11 +503,11 @@ function check(res, e, app, vars, at, seconds) {
 // something from it once it has loaded.
 async function runBrowserStep(step, n, vars) {
   const app = step.app ?? null;
-  const at = `step ${n + 1} (browser ${app ?? "outpost"}${step.browser}${step.as ? ` as ${step.as}` : ""}): ${step.says ?? ""}`;
+  const at = `step ${n + 1} (browser ${app ?? "host"}${step.browser}${step.as ? ` as ${step.as}` : ""}): ${step.says ?? ""}`;
   const context = await (await browserFor()).newContext();
   try {
     const page = await context.newPage();
-    // Signed in as a person does it: at the outpost, then through the
+    // Signed in as a person does it: at the host, then through the
     // runtime's own exchange when the page opens the app.
     if (step.as) {
       const person = PEOPLE[step.as];
@@ -586,7 +586,7 @@ async function runStep(step, n, vars, running) {
     : step.body === undefined ? undefined : fill(step.body, app, vars);
   if (step.release !== undefined && !headers["content-type"]) headers["content-type"] = "application/zip";
   if (body !== undefined && !headers["content-type"]) headers["content-type"] = "text/plain";
-  const at = `step ${n + 1} (${step.method ?? "GET"} ${app ?? "outpost"}${step.path}${step.as ? ` as ${step.as}` : ""}): ${step.says ?? ""}`;
+  const at = `step ${n + 1} (${step.method ?? "GET"} ${app ?? "host"}${step.path}${step.as ? ` as ${step.as}` : ""}): ${step.says ?? ""}`;
 
   // retrySeconds: try again until the expectations hold, for what a runtime
   // does in the background (a scheduled run).
@@ -602,7 +602,7 @@ async function runStep(step, n, vars, running) {
       throw e;
     }
     vars[ANSWERS]?.push({
-      name: `${step.method ?? "GET"} ${app ?? "outpost"}${step.path}`,
+      name: `${step.method ?? "GET"} ${app ?? "host"}${step.path}`,
       bytes: Buffer.from(`${res.status}\n${JSON.stringify(res.headers)}\n${res.body}`, "utf8"),
     });
     try {

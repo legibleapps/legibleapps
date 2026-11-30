@@ -1,7 +1,7 @@
 // Asks OSV (osv.dev) which of a release's npm packages have known advisories.
 // It runs in the platform Worker and in Node, so it uses only web-standard
 // APIs. What leaves is package URLs and advisory ids, nothing about the app,
-// its publisher or the outpost.
+// its publisher or the host.
 
 const BATCH = 1000; // queries per querybatch request
 const MAX_BATCHES = 5;

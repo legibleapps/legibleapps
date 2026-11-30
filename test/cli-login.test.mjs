@@ -1,4 +1,4 @@
-// outpost login and outpost access-log, against a fake outpost: the one-time
+// legible-app login and legible-app access-log, against a fake outpost: the one-time
 // listener, the state check, the code exchange, the token file, and the
 // export's paging. the reference runtime's own tests run both against it.
 import assert from "node:assert/strict";
@@ -47,7 +47,7 @@ before(async () => {
       seen.posts.push({ body: JSON.parse(body), auth: req.headers.authorization });
       return req.headers.authorization === `Bearer ${TOKEN}`
         ? json(200, { note: JSON.parse(body).reason })
-        : json(403, { errors: ["a note has to name someone: sign in with outpost login"] });
+        : json(403, { errors: ["a note has to name someone: sign in with legible-app login"] });
     }
     res.writeHead(404).end();
   });
@@ -65,7 +65,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(cfg, { recursive: true, force: true }));
 
-const file = () => join(cfg, "outpost", `${host}.json`);
+const file = () => join(cfg, "legible-app", `${host}.json`);
 
 // Plays the browser and the outpost's consent page: checks what the CLI
 // opened, then sends the callback with the given state (default: the CLI's).
@@ -167,7 +167,7 @@ test("login --paste: prints a paste URL, reads the code, and saves the token", a
 
 test("tokenFor: null with no file, an expired file, or another host's file", () => {
   assert.equal(tokenFor(base), null);
-  mkdirSync(join(cfg, "outpost"), { recursive: true });
+  mkdirSync(join(cfg, "legible-app"), { recursive: true });
   writeFileSync(file(), JSON.stringify({ token: TOKEN, user: USER, exp: Math.floor(Date.now() / 1000) - 5 }), { mode: 0o600 });
   assert.equal(tokenFor(base), null);
   writeFileSync(file(), JSON.stringify({ token: TOKEN, user: USER, exp: exp() }), { mode: 0o600 });
@@ -186,12 +186,12 @@ test("safeForToken: https anywhere, http only to this computer", () => {
 
 test("login: refuses a plain-http outpost, opens nothing and saves nothing", async () => {
   await assert.rejects(login("http://outpost.acme.test", { open: () => assert.fail("no browser") }), /isn't https/);
-  assert.equal(existsSync(join(cfg, "outpost", "outpost.acme.test.json")), false);
+  assert.equal(existsSync(join(cfg, "legible-app", "outpost.acme.test.json")), false);
 });
 
 test("tokenFor: a login saved for a host is never handed out for http:// to it", () => {
-  mkdirSync(join(cfg, "outpost"), { recursive: true });
-  writeFileSync(join(cfg, "outpost", "outpost.acme.test.json"), JSON.stringify({ token: TOKEN, user: USER, exp: exp() }), { mode: 0o600 });
+  mkdirSync(join(cfg, "legible-app"), { recursive: true });
+  writeFileSync(join(cfg, "legible-app", "outpost.acme.test.json"), JSON.stringify({ token: TOKEN, user: USER, exp: exp() }), { mode: 0o600 });
   assert.equal(tokenFor("https://outpost.acme.test"), TOKEN);
   assert.equal(tokenFor("http://outpost.acme.test"), null);
   assert.deepEqual(savedLogin("http://outpost.acme.test"), { insecure: true });
@@ -200,25 +200,25 @@ test("tokenFor: a login saved for a host is never handed out for http:// to it",
 
 // The CLI itself, as a child process (async: the fake outpost answers from this one).
 const cli = (args, env = {}) => new Promise((resolve) => {
-  execFile(process.execPath, [join(import.meta.dirname, "../cli/outpost.mjs"), ...args],
-    { env: { ...process.env, XDG_CONFIG_HOME: cfg, OUTPOST_TOKEN: "deploy-token-from-env", ...env } },
+  execFile(process.execPath, [join(import.meta.dirname, "../cli/legible-app.mjs"), ...args],
+    { env: { ...process.env, XDG_CONFIG_HOME: cfg, LEGIBLE_APP_TOKEN: "deploy-token-from-env", ...env } },
     (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-test("an expired login stops the command, instead of falling back to OUTPOST_TOKEN", async () => {
-  mkdirSync(join(cfg, "outpost"), { recursive: true });
+test("an expired login stops the command, instead of falling back to LEGIBLE_APP_TOKEN", async () => {
+  mkdirSync(join(cfg, "legible-app"), { recursive: true });
   writeFileSync(file(), JSON.stringify({ token: TOKEN, user: USER, exp: Math.floor(Date.now() / 1000) - 5 }), { mode: 0o600 });
   assert.deepEqual(savedLogin(base), { expired: true });
   log = [];
   const r = await cli(["access-log", "--url", base]);
   assert.equal(r.code, 1);
-  assert.match(r.stderr, new RegExp(`login expired for ${host}: run outpost login`));
+  assert.match(r.stderr, new RegExp(`login expired for ${host}: run legible-app login`));
   assert.equal(seen.gets.length, 0, "nothing was sent");
   // --token is used as given.
   const t = await cli(["access-log", "--url", base, "--token", "given-token"]);
   assert.equal(t.code, 0, t.stderr);
   assert.equal(seen.gets[0].auth, "Bearer given-token");
-  // A live login is used ahead of OUTPOST_TOKEN.
+  // A live login is used ahead of LEGIBLE_APP_TOKEN.
   writeFileSync(file(), JSON.stringify({ token: TOKEN, user: USER, exp: exp() }), { mode: 0o600 });
   seen.gets = [];
   assert.equal((await cli(["access-log", "--url", base])).code, 0);
@@ -226,8 +226,8 @@ test("an expired login stops the command, instead of falling back to OUTPOST_TOK
 });
 
 test("a login saved for a host isn't sent over plain http, and the command says so", async () => {
-  mkdirSync(join(cfg, "outpost"), { recursive: true });
-  writeFileSync(join(cfg, "outpost", "outpost.acme.test.json"), JSON.stringify({ token: TOKEN, user: USER, exp: exp() }), { mode: 0o600 });
+  mkdirSync(join(cfg, "legible-app"), { recursive: true });
+  writeFileSync(join(cfg, "legible-app", "outpost.acme.test.json"), JSON.stringify({ token: TOKEN, user: USER, exp: exp() }), { mode: 0o600 });
   const r = await cli(["records", "--url", "http://outpost.acme.test"]);
   assert.equal(r.code, 1);
   assert.match(r.stderr, /not sending the login for outpost\.acme\.test over http:/);
@@ -269,5 +269,5 @@ test("exportLog: an empty log, or a full last page, ends on the next read", asyn
 test("note: posts the reason, and a refusal is an error with the outpost's message", async () => {
   await note(base, TOKEN, "reading the bucket");
   assert.deepEqual(seen.posts[0].body, { reason: "reading the bucket" });
-  await assert.rejects(note(base, "deploy", "x"), /a note has to name someone: sign in with outpost login/);
+  await assert.rejects(note(base, "deploy", "x"), /a note has to name someone: sign in with legible-app login/);
 });

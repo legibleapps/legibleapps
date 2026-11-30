@@ -7,10 +7,10 @@
 
 // Provisional: defined here, not (yet) in the Legible Records spec.
 export const RELEASE_TYPE = "org.legiblerecords.software.release";
-// The app contract this outpost offers (legibleapps/spec/app-contract.md).
+// The app contract this host offers (legibleapps/spec/app-contract.md).
 export const CONTRACT = 1;
 
-// The most an SBOM may be, so a release can't make the outpost parse or keep
+// The most an SBOM may be, so a release can't make the host parse or keep
 // something huge.
 export const MAX_SBOM_BYTES = 2 * 1024 * 1024;
 export const MAX_SBOM_COMPONENTS = 5000;
@@ -56,7 +56,7 @@ function readSbom(record, bundle, have) {
   };
 }
 
-// Throws Error(message) for a release this outpost can't take. Returns
+// Throws Error(message) for a release this host can't take. Returns
 // { record, bundleJson, files, sbom }: files is the hash of every static file
 // bundle.json names, each checked to be in the bundle. The caller reads each
 // one (bundle.file(`files/${hash}`)) when it stores it, so a release's files
