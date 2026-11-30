@@ -1,0 +1,108 @@
+{
+  "id": "websocket-broadcast",
+  "title": "getWebSockets(tag) gives the open sockets accepted with that tag, and an app sends to them from a request or from another socket's message",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "socket": "one",
+      "open": "/ws/room?tag=bc&name=one",
+      "says": "a socket tagged bc",
+      "expect": {
+        "status": 101
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "socket": "two",
+      "open": "/ws/room?tag=bc&name=two",
+      "says": "another",
+      "expect": {
+        "status": 101
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "socket": "three",
+      "open": "/ws/room?tag=bc-other&name=three",
+      "says": "one with another tag",
+      "expect": {
+        "status": 101
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/ws/sockets?tag=bc",
+      "says": "getWebSockets(\"bc\") from a request gives the two tagged bc",
+      "expect": {
+        "status": 200,
+        "json": {
+          "names": [
+            "one",
+            "two"
+          ]
+        }
+      }
+    },
+    {
+      "socket": "one",
+      "send": "/broadcast hello",
+      "says": "a message on one is sent to every socket tagged bc"
+    },
+    {
+      "socket": "one",
+      "receive": {
+        "text": "one: hello"
+      },
+      "says": "one gets it"
+    },
+    {
+      "socket": "two",
+      "receive": {
+        "text": "one: hello"
+      },
+      "says": "two gets it"
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/ws/send?tag=bc&text=hi",
+      "says": "a request sends to the sockets tagged bc",
+      "expect": {
+        "status": 200,
+        "json": {
+          "sent": 2
+        }
+      }
+    },
+    {
+      "socket": "one",
+      "receive": {
+        "text": "from a request: hi"
+      },
+      "says": "one gets it"
+    },
+    {
+      "socket": "two",
+      "receive": {
+        "text": "from a request: hi"
+      },
+      "says": "two gets it"
+    },
+    {
+      "socket": "three",
+      "send": "only mine",
+      "says": "three got neither: the next thing it gets is the echo of its own"
+    },
+    {
+      "socket": "three",
+      "receive": {
+        "text": "only mine"
+      },
+      "says": "its echo"
+    }
+  ]
+}

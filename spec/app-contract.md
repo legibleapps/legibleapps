@@ -39,13 +39,10 @@ An app is a bundle: one ES module, its manifest, and optionally static files.
   which other Workers APIs an app may use; today, what celld provides.
 - **`this.ctx.storage`** is the app's own storage (§ Storage). It survives
   new versions of the app and nothing else can read it.
-- **WebSockets** through the Durable Object API: `new WebSocketPair()`,
-  whose two ends are its values in order (client, then server);
-  `this.ctx.acceptWebSocket(server)`; and an answer of
-  `new Response(null, { status: 101, webSocket: client })`. Then
-  `webSocketMessage(ws, message)` is called for each message. A handshake is
-  checked like a write: it reaches the app only from the app's own pages. A
-  message on a socket can't sign: signing needs a request (§ Records).
+- **WebSockets** through the Durable Object API (§ WebSockets): a
+  handshake is checked like a write: it reaches the app only from the app's
+  own pages. A message on a socket can't sign: signing needs a request
+  (§ Records).
 - **Requests can interleave at an `await`.** As in a Durable Object, while
   one request awaits something (`RECORDS`, `EGRESS`, `STREAMS`, a timer, a
   request body), another request to the same app may run. SQL is
@@ -139,6 +136,33 @@ a refusal, a request stopped at its CPU limit) as well as the app's. An
 app's own values for these three headers are replaced. A `101` answer to a
 WebSocket handshake carries none.
 
+## WebSockets
+
+An app accepts a socket as a Durable Object does, with the hibernation API:
+
+- `new WebSocketPair()`, whose two ends are its values in order (client,
+  then server); `this.ctx.acceptWebSocket(server, tags)`, with an optional
+  list of string tags; and an answer of
+  `new Response(null, { status: 101, webSocket: client })`.
+- `webSocketMessage(ws, message)` is called for each message: a string for
+  a text message, an `ArrayBuffer` for a binary one.
+- `ws.send(data)` sends a string as text, and an `ArrayBuffer` or a view of
+  one as binary. `ws.close(code, reason)` closes the socket with that code
+  and reason.
+- `webSocketClose(ws, code, reason, wasClean)` is called when the other
+  end closes the socket, with the code and reason it sent. An app that must
+  run anywhere calls `ws.close(code, reason)` there, in a `try`: some
+  runtimes answer the close themselves, and some wait for the app to.
+- `this.ctx.getWebSockets(tag)` gives the open sockets the app accepted
+  with that tag (every open socket it accepted, without one), from a
+  request or from a socket's message alike; `this.ctx.getTags(ws)` a
+  socket's tags. A socket that has closed, from either end, is no longer
+  given.
+- `ws.serializeAttachment(value)` keeps a copy of a value with the socket,
+  and `ws.deserializeAttachment()` gives a copy of it back, in any later
+  event. An attachment that is JSON of at most 2,048 bytes is kept by every
+  runtime.
+
 ## Storage
 
 An app's storage is one SQLite database, reached two ways. Nothing else can
@@ -152,7 +176,15 @@ The cursor gives:
 - `.one()`: the only row, throwing if there are none or several;
 - `.raw()`: an iterator of rows as arrays, in column order;
 - `.columnNames`, and `.rowsWritten`: rows written by every statement the
-  call ran (`0` for a read; a write with `RETURNING` counts its rows).
+  call ran (`0` for a read; a write with `RETURNING` counts its rows);
+- `.rowsRead`: at least the rows the call returned (how many more a scan
+  counts is the runtime's own);
+- itself as an iterator: `.next()` gives `{ done: false, value }` for each
+  row in turn, as an object, then `{ done: true }`, and `for (const row of
+  cursor)` reads it that way.
+
+`this.ctx.storage.sql.databaseSize` is the database's size in bytes, a
+whole number, which grows as the app writes to it.
 
 Given several statements, `exec` runs them in order and returns the last
 one's cursor. Bindings are for a call with one statement: with several, a
@@ -204,10 +236,15 @@ runtime's own: an app that must run anywhere catches inside `fn`.
 **Writes are committed as they are made;** no other request runs between
 two with no `await` between them (§ An app).
 
-**Not available:** an app can't set alarms (`setAlarm` throws;
-use `schedule`), and the promise-based storage API (`storage.get`, `put`,
-`list` and the rest), point-in-time recovery and `deleteAll` are not part of
-the contract.
+**`this.ctx.waitUntil(promise)`** lets work go on after the answer: the
+answer doesn't wait for it, and the app's instance runs it to the end (unless
+the CPU limit stops the instance first; § An app).
+
+**Not available:** an app can't set alarms: `setAlarm` throws (use
+`schedule`), and `getAlarm` gives `null`, at once or as a promise. The
+promise-based storage API (`storage.get`, `put`, `list` and the rest),
+point-in-time recovery and `deleteAll` are not part of the contract, nor
+are `this.ctx.id` and `this.ctx.abort()`.
 
 ## Records
 
@@ -729,6 +766,10 @@ These hold whatever an app's code does.
 | An SQL cursor gives rows as objects, one row, raw arrays, column names and rows written | the Durable Object runtime | [storage-cursor](../conformance/cases/storage-cursor.json) |
 | An app's SQL can't control transactions, attach other databases, vacuum, load extensions or change the database's settings | the Durable Object runtime's SQL authorizer | [storage-sql-refused](../conformance/cases/storage-sql-refused.json) |
 | `blockConcurrencyWhile` in the constructor settles before any request reaches the app | the Durable Object runtime | [storage-block-concurrency](../conformance/cases/storage-block-concurrency.json) |
+| An SQL cursor is an iterator of row objects, and its `rowsRead` is at least the rows it returned | the Durable Object runtime | [storage-cursor-iterate](../conformance/cases/storage-cursor-iterate.json) |
+| `sql.databaseSize` is the database's size in bytes, and grows as it is written | the Durable Object runtime | [storage-database-size](../conformance/cases/storage-database-size.json) |
+| An app can't set an alarm: `setAlarm` throws and `getAlarm` gives `null` | celld: an app is a facet, which has no alarms | [storage-no-alarms](../conformance/cases/storage-no-alarms.json) |
+| Work given to `waitUntil` goes on after the answer, and finishes | the Durable Object runtime | [wait-until](../conformance/cases/wait-until.json) |
 | While one request to an app awaits, another may run; between two writes with no `await` between them, none does | the Durable Object runtime (celld) | [requests-interleave-at-await](../conformance/cases/requests-interleave-at-await.json), [writes-without-await-together](../conformance/cases/writes-without-await-together.json) |
 | The CPU limit counts time spent running the app's code, not time spent waiting | celld's `limits.cpuMs` | [cpu-time-not-waiting](../conformance/cases/cpu-time-not-waiting.json) |
 | An app reads only the record types its manifest declares | `capabilities.js`: `Records.list` | [read-declared-types](../conformance/cases/read-declared-types.json) |
@@ -755,6 +796,10 @@ These hold whatever an app's code does.
 | Every response on an app's hostname carries the app's policies, the runtime's own (a sign-in redirect, a refusal, a stopped request) included, and an app's own values for them are replaced | `index.js`: `withHostPolicy` | [policies-on-every-answer](../conformance/cases/policies-on-every-answer.json) |
 | A request other than `GET` or `HEAD` reaches an app only from that app's own pages | `index.js`: `sameOrigin` | [same-origin-writes](../conformance/cases/same-origin-writes.json) |
 | A WebSocket to an app opens only from that app's own pages | `index.js`: an upgrade is checked like a write | [websocket-same-origin](../conformance/cases/websocket-same-origin.json) |
+| `getWebSockets(tag)` gives the open sockets accepted with that tag, and an app sends to them from a request or from another socket's message | the Durable Object runtime's hibernation API | [websocket-broadcast](../conformance/cases/websocket-broadcast.json) |
+| A socket's attachment and tags come back in a later message and in a request | the Durable Object runtime's hibernation API | [websocket-attachment](../conformance/cases/websocket-attachment.json) |
+| A binary message reaches `webSocketMessage` as an `ArrayBuffer`, and an app sends binary | the Durable Object runtime | [websocket-binary](../conformance/cases/websocket-binary.json) |
+| `webSocketClose` gets the code and reason of a close, and a closed socket is no longer in `getWebSockets`; an app's `ws.close` sends its code and reason | the Durable Object runtime's hibernation API | [websocket-close](../conformance/cases/websocket-close.json) |
 | Nobody reaches an app without signing in at it | `index.js`, `auth.js`: the app session exchange | [sign-in-required](../conformance/cases/sign-in-required.json) |
 | A session at one app, or at the host, is not a session at another app | `auth.js`: a cookie per hostname | [session-per-app](../conformance/cases/session-per-app.json) |
 | Everything under an app's hostname is the app's but `/_legible/session` and `/auth/logout`: the host's API and its sign-in pages aren't there | `index.js`: routing by hostname | [app-owns-its-hostname](../conformance/cases/app-owns-its-hostname.json) |
@@ -790,10 +835,11 @@ What the runtime doesn't guarantee yet, said as plainly as what it does:
   may rely on: celld's are per process, not per app. A runtime that stops
   one app at its own limit claims
   [`memory-limit/1`](runtime-profiles.md#memory-limit1).
-- **WebSockets beyond the handshake and `webSocketMessage`:** binary
-  messages, `webSocketClose` and `webSocketError`, and what happens to open
-  sockets at a new version aren't cases yet. On celld, a socket stays open
-  until the next request or run reaches the new version.
+- **WebSockets beyond § WebSockets:** `webSocketError`, a socket's
+  `addEventListener` (a socket `accept()`ed rather than given to
+  `acceptWebSocket`), and what happens to open sockets at a new version
+  aren't cases yet. On celld, a socket stays open until the next request or
+  run reaches the new version.
 
 ## Changing the contract
 

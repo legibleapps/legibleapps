@@ -152,6 +152,45 @@ export class App extends LegibleApp {
         return new Response(null, { status: 101, webSocket: client });
       }
 
+      // WebSockets beyond the handshake (docs/app-contract.md § WebSockets):
+      // a socket accepted with the tags the query names and an attachment
+      // naming it; /ws/sockets lists the open ones by their attachments,
+      // /ws/send sends to them from a request, /ws/closed says what
+      // webSocketClose was given for one.
+      case "/ws/room": {
+        if ((h.get("upgrade") ?? "").toLowerCase() !== "websocket") return text("not a WebSocket handshake", 426);
+        const [client, server] = Object.values(new WebSocketPair());
+        this.ctx.acceptWebSocket(server, url.searchParams.getAll("tag"));
+        server.serializeAttachment({ name: url.searchParams.get("name"), kept: [1, { n: 2 }] });
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      case "/ws/sockets": {
+        const tag = url.searchParams.get("tag");
+        const sockets = tag === null ? this.ctx.getWebSockets() : this.ctx.getWebSockets(tag);
+        return Response.json({ names: sockets.map((ws) => ws.deserializeAttachment()?.name ?? null).sort() });
+      }
+      case "/ws/send": {
+        const sockets = this.ctx.getWebSockets(url.searchParams.get("tag"));
+        for (const ws of sockets) ws.send(`from a request: ${url.searchParams.get("text")}`);
+        return Response.json({ sent: sockets.length });
+      }
+      case "/ws/closed":
+        return Response.json(this.ctx.storage.kv.get(`ws-closed/${url.searchParams.get("name")}`) ?? null);
+
+      // waitUntil (§ Storage): the answer goes before the work, which waits
+      // at the gate (/gate/open) and then writes; /wait-until/get reads it.
+      case "/wait-until": {
+        const kv = this.ctx.storage.kv;
+        kv.delete("wait-until");
+        this.ctx.waitUntil((async () => {
+          await new Promise((resolve) => { this.gate = resolve; });
+          kv.put("wait-until", url.searchParams.get("v"));
+        })());
+        return text("answered");
+      }
+      case "/wait-until/get":
+        return Response.json({ v: this.ctx.storage.kv.get("wait-until") ?? null });
+
       // Keyed records (docs/app-contract.md § Records).
       case "/records/put":
         try {
@@ -299,6 +338,44 @@ export class App extends LegibleApp {
         });
       }
 
+      // A cursor is an iterator of row objects, and says at least how many
+      // rows it read; the database says its size in bytes.
+      case "/storage/cursor-iterate": {
+        const sql = this.ctx.storage.sql;
+        sql.exec("CREATE TABLE IF NOT EXISTS it (k INTEGER PRIMARY KEY, v TEXT); DELETE FROM it");
+        sql.exec("INSERT INTO it VALUES (1, 'a'), (2, 'b'), (3, 'c')");
+        const forOf = [];
+        for (const row of sql.exec("SELECT k, v FROM it ORDER BY k")) forOf.push(row);
+        const c = sql.exec("SELECT k FROM it ORDER BY k");
+        const first = c.next();
+        const second = c.next();
+        const third = c.next();
+        const end = c.next();
+        const read = sql.exec("SELECT k FROM it WHERE k >= 2");
+        const rows = read.toArray().length;
+        return Response.json({
+          forOf,
+          next: [first, second, third].map((r) => ({ done: r.done, value: r.value })),
+          end: end.done,
+          rowsRead: read.rowsRead >= rows && rows === 2,
+        });
+      }
+      case "/storage/database-size": {
+        const sql = this.ctx.storage.sql;
+        sql.exec("CREATE TABLE IF NOT EXISTS size (k INTEGER PRIMARY KEY, v TEXT)");
+        const before = sql.databaseSize;
+        sql.exec("INSERT INTO size (v) VALUES (?)", "x".repeat(64 * 1024));
+        const after = sql.databaseSize;
+        return Response.json({ bytes: Number.isInteger(before) && before > 0, grew: after > before });
+      }
+      // Alarms: setAlarm throws (use a schedule); there is never one set.
+      case "/storage/alarms": {
+        const storage = this.ctx.storage;
+        const set = await Promise.resolve().then(() => storage.setAlarm(Date.now() + 60_000)).then(() => "set", (e) => `refused: ${e?.message ?? e}`);
+        const got = await Promise.resolve().then(() => storage.getAlarm()).then((v) => v, (e) => `refused: ${e?.message ?? e}`);
+        return Response.json({ setRefused: set.startsWith("refused"), getAlarm: got === undefined ? "<undefined>" : got });
+      }
+
       // Interleaving (docs/app-contract.md § An app). /gate/wait awaits a
       // promise only /gate/open settles: it answers only if another request
       // ran while it waited.
@@ -382,7 +459,37 @@ export class App extends LegibleApp {
     throw new Error("probe-private-detail");
   }
 
-  webSocketMessage(ws, message) { ws.send(message); }
+  // A text message is echoed, but for the commands: "/who" answers with the
+  // socket's attachment and tags, "/broadcast <text>" sends to every socket
+  // with this one's first tag, "/close" closes it with a code and reason.
+  // A binary message is answered with what arrived, then its bytes
+  // reversed, as binary.
+  webSocketMessage(ws, message) {
+    if (typeof message !== "string") {
+      const bytes = new Uint8Array(message);
+      ws.send(JSON.stringify({ arrayBuffer: message instanceof ArrayBuffer, length: bytes.length }));
+      ws.send(bytes.slice().reverse());
+      return;
+    }
+    const name = ws.deserializeAttachment()?.name;
+    if (message === "/who") {
+      ws.send(JSON.stringify({ attachment: ws.deserializeAttachment(), tags: this.ctx.getTags(ws) }));
+    } else if (message.startsWith("/broadcast ")) {
+      for (const other of this.ctx.getWebSockets(this.ctx.getTags(ws)[0])) other.send(`${name}: ${message.slice("/broadcast ".length)}`);
+    } else if (message === "/close") {
+      ws.close(4001, "closed by the app");
+    } else {
+      ws.send(message);
+    }
+  }
+
+  // What closed a socket, kept for /ws/closed. The close is answered, as a
+  // runtime that doesn't answer it itself needs.
+  webSocketClose(ws, code, reason) {
+    const name = ws.deserializeAttachment()?.name;
+    if (name) this.ctx.storage.kv.put(`ws-closed/${name}`, { code, reason });
+    try { ws.close(code, reason); } catch { /* already closed */ }
+  }
 
   #ensureLog() {
     this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS stash (k TEXT PRIMARY KEY, token TEXT NOT NULL)");

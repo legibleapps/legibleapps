@@ -1,0 +1,50 @@
+{
+  "id": "websocket-binary",
+  "title": "A binary message reaches webSocketMessage as an ArrayBuffer, and an app sends binary",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "socket": "bin",
+      "open": "/ws/room?tag=bin&name=bin",
+      "says": "a socket",
+      "expect": {
+        "status": 101
+      }
+    },
+    {
+      "socket": "bin",
+      "sendBinary": "00010203ff",
+      "says": "five bytes"
+    },
+    {
+      "socket": "bin",
+      "receive": {
+        "json": {
+          "arrayBuffer": true,
+          "length": 5
+        }
+      },
+      "says": "the app got an ArrayBuffer of five bytes"
+    },
+    {
+      "socket": "bin",
+      "receive": {
+        "binary": "ff03020100"
+      },
+      "says": "and sent them back reversed, as binary"
+    },
+    {
+      "socket": "bin",
+      "send": "still text",
+      "says": "text after binary"
+    },
+    {
+      "socket": "bin",
+      "receive": {
+        "text": "still text"
+      },
+      "says": "is still text"
+    }
+  ]
+}

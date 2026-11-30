@@ -1,0 +1,53 @@
+{
+  "id": "wait-until",
+  "title": "Work given to waitUntil goes on after the answer, and finishes",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/wait-until?v=done-later",
+      "says": "the answer comes while the work waits",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "answered"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/wait-until/get",
+      "says": "nothing written yet",
+      "expect": {
+        "status": 200,
+        "json": {
+          "v": null
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/gate/open",
+      "says": "the work was waiting",
+      "expect": {
+        "status": 200,
+        "json": {
+          "waiting": true
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/wait-until/get",
+      "says": "then it finished",
+      "expect": {
+        "status": 200,
+        "json": {
+          "v": "done-later"
+        }
+      },
+      "retrySeconds": 5
+    }
+  ]
+}

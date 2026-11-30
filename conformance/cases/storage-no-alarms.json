@@ -1,0 +1,19 @@
+{
+  "id": "storage-no-alarms",
+  "title": "An app can't set an alarm, and has none",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/storage/alarms",
+      "says": "setAlarm throws; getAlarm gives null",
+      "expect": {
+        "status": 200,
+        "json": {
+          "setRefused": true,
+          "getAlarm": null
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "id": "websocket-attachment",
+  "title": "A socket's attachment and tags come back in a later message and in a request",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "socket": "att",
+      "open": "/ws/room?tag=att&name=att-one",
+      "says": "accepted with the tag att and an attachment naming it",
+      "expect": {
+        "status": 101
+      }
+    },
+    {
+      "socket": "att",
+      "send": "/who",
+      "says": "asked in a message: deserializeAttachment and getTags"
+    },
+    {
+      "socket": "att",
+      "receive": {
+        "json": {
+          "attachment": {
+            "name": "att-one",
+            "kept": [
+              1,
+              {
+                "n": 2
+              }
+            ]
+          },
+          "tags": [
+            "att"
+          ]
+        }
+      },
+      "says": "a copy of what serializeAttachment was given, and its tags"
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/ws/sockets?tag=att",
+      "says": "the attachment from a request",
+      "expect": {
+        "status": 200,
+        "json": {
+          "names": [
+            "att-one"
+          ]
+        }
+      }
+    }
+  ]
+}
