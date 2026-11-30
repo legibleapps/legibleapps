@@ -1,20 +1,20 @@
-// outpost release | install | publishers: signed app releases.
+// legible-app release | install | publishers: signed app releases.
 //
-//   outpost release <appDir> --key KEY.json --sequence N --release TEXT [--notes FILE] [--source URL@COMMIT] -o OUT.zip
-//   outpost install <zip> --url URL
-//   outpost publishers pin <domain>/<id>=<publicKey> [--replace] | list | remove <domain>   --url URL
-//   outpost publish <appDir> --key KEY.json --url URL [--release TEXT] [--sequence N] [--notes FILE] [--source URL@COMMIT] [-o OUT.zip]
+//   legible-app release <appDir> --key KEY.json --sequence N --release TEXT [--notes FILE] [--source URL@COMMIT] -o OUT.zip
+//   legible-app install <zip> --url URL
+//   legible-app publishers pin <domain>/<id>=<publicKey> [--replace] | list | remove <domain>   --url URL
+//   legible-app publish <appDir> --key KEY.json --url URL [--release TEXT] [--sequence N] [--notes FILE] [--source URL@COMMIT] [-o OUT.zip]
 //
 // publish is release, publishers pin and install in one: for a publisher
-// shipping its own apps to an outpost it signs in to.
+// shipping its own apps to a host it signs in to.
 //
 // A release is a Legible Records bundle: the app's bundle.json and its static
 // files as attachments, and a software-release record (lib/release.js)
 // at records/software-release/<product>.json, signed with the publisher's key
 // (the file `legible keys new -o` writes). Each folder under the app's
 // fixtures/ goes in too, as one invented-data file the record's `fixtures`
-// names; only previews and outpost check read them, never an outpost.
-// install, and publishers, need an `outpost login` token, not the deploy token.
+// names; only previews and legible-app check read them, never a host.
+// install, and publishers, need an `legible-app login` token, not the deploy token.
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -25,12 +25,12 @@ import { loadFixture } from "./dev.mjs";
 import { formatAdvisories } from "./advisories.mjs";
 import { checkPackages } from "./lib/osv.js";
 
-const USAGE = `usage: outpost release <appDir> --key KEY.json --sequence N --release TEXT [--notes FILE] [--source URL@COMMIT] -o OUT.zip
-       outpost install <zip> --url URL
-       outpost publishers pin <domain>/<id>=<publicKey> [--replace] --url URL
-       outpost publishers list --url URL
-       outpost publishers remove <domain> --url URL
-       outpost publish <appDir> --key KEY.json --url URL [--release TEXT] [--sequence N] [--notes FILE] [--source URL@COMMIT] [-o OUT.zip]`;
+const USAGE = `usage: legible-app release <appDir> --key KEY.json --sequence N --release TEXT [--notes FILE] [--source URL@COMMIT] -o OUT.zip
+       legible-app install <zip> --url URL
+       legible-app publishers pin <domain>/<id>=<publicKey> [--replace] --url URL
+       legible-app publishers list --url URL
+       legible-app publishers remove <domain> --url URL
+       legible-app publish <appDir> --key KEY.json --url URL [--release TEXT] [--sequence N] [--notes FILE] [--source URL@COMMIT] [-o OUT.zip]`;
 
 // Just enough schema for the builder to file the record under records/software-release/.
 export const SCHEMA = {
@@ -45,7 +45,7 @@ const sha = (b) => createHash("sha256").update(b).digest("hex");
 
 export const SBOM_MEDIA_TYPE = "application/vnd.cyclonedx+json";
 export const FIXTURE_MEDIA_TYPE = "application/vnd.legibleapps.fixture+json";
-// A fixture reaches every outpost that installs the release, so its people
+// A fixture reaches every host that installs the release, so its people
 // and records must be invented: every email in it at one of these reserved
 // domains, or a name under one (RFC 2606 reserves those too).
 const INVENTED = ["example.test", "example.com"];
@@ -90,7 +90,7 @@ export function packFixtures(appDir, manifest) {
 export async function packRelease({ appDir, secretKey, sequence, release, notes, source, say = () => {} }) {
   const built = await buildApp(appDir);
   const bundleJson = readFileSync(`${built.dir}/bundle.json`);
-  // The SBOM build wrote, signed with the release so an outpost can check what the app is made of.
+  // The SBOM build wrote, signed with the release so a host can check what the app is made of.
   const sbom = readFileSync(`${built.dir}/sbom.cdx.json`);
   const product = built.manifest.id;
   const fixtures = packFixtures(appDir, built.manifest);
@@ -151,12 +151,12 @@ export async function release(o) {
   const bundle = Bundle.open(zip);
   const publisher = bundle.signedBy().publisher;
   bundle.free();
-  const built = JSON.parse(readFileSync(`${resolve(dir)}/.outpost/bundle.json`, "utf8"));
+  const built = JSON.parse(readFileSync(`${resolve(dir)}/.legible-app/bundle.json`, "utf8"));
   writeFileSync(out, zip);
   console.log(`${out}: ${publisher}/${built.manifest.id} ${release} (sequence ${sequence}), bundle ${built.manifest.bundleHash.slice(0, 12)}`);
   // Known vulnerabilities in the packages it carries: printed, never a reason to fail.
-  const components = JSON.parse(readFileSync(`${resolve(dir)}/.outpost/sbom.cdx.json`, "utf8")).components ?? [];
-  const check = await checkPackages(components.map((c) => c.purl).filter(Boolean), { url: process.env.OUTPOST_OSV_URL });
+  const components = JSON.parse(readFileSync(`${resolve(dir)}/.legible-app/sbom.cdx.json`, "utf8")).components ?? [];
+  const check = await checkPackages(components.map((c) => c.purl).filter(Boolean), { url: process.env.LEGIBLE_APP_OSV_URL });
   for (const line of formatAdvisories(components.length, check)) console.log(line);
   for (const line of packed) console.log(line);
 }
@@ -165,8 +165,8 @@ export async function release(o) {
 export async function install(o, { url, token }) {
   const file = o._[1];
   if (!file) throw new Error(USAGE);
-  if (!url) throw new Error("outpost install needs --url");
-  if (!token) throw new Error(`outpost install needs a login: run outpost login --url ${url}`);
+  if (!url) throw new Error("legible-app install needs --url");
+  if (!token) throw new Error(`legible-app install needs a login: run legible-app login --url ${url}`);
   await upload(readFileSync(file), { url, token });
 }
 
@@ -201,16 +201,16 @@ export function keyFileInfo(secretKey) {
 
 // publish <appDir>: release, pin and install in one. The key is pinned only
 // when its publisher has nothing pinned yet: a new key for a publisher the
-// outpost already trusts widens that trust, so it stays a deliberate
+// host already trusts widens that trust, so it stays a deliberate
 // `publishers pin`. The sequence, unless given, is one above the highest the
-// outpost has seen for this publisher's app; the release, unless given, is
+// host has seen for this publisher's app; the release, unless given, is
 // the app's title and version.
 export async function publish(o, { url, token, call }) {
   const dir = o._[1];
   const keyFile = val(o, "key");
   if (!dir || !keyFile) throw new Error(USAGE);
-  if (!url) throw new Error("outpost publish needs --url");
-  if (!token) throw new Error(`outpost publish needs a login: run outpost login --url ${url}`);
+  if (!url) throw new Error("legible-app publish needs --url");
+  if (!token) throw new Error(`legible-app publish needs a login: run legible-app login --url ${url}`);
   let sequence = val(o, "sequence");
   if (sequence !== undefined && !/^[1-9][0-9]*$/.test(sequence)) throw new Error("--sequence must be a positive integer");
   const { source, secretKey, notes } = releaseInputs(o, keyFile);
@@ -222,10 +222,10 @@ export async function publish(o, { url, token, call }) {
   const pinned = (await call(url, token, "/api/publishers")).find((p) => p.domain === key.publisher)?.keys ?? [];
   const mine = pinned.find((k) => k.id === key.id);
   if (mine && mine.publicKey !== key.publicKey) {
-    throw new Error(`${key.publisher}/${key.id} is pinned to another key, not this key file's. If you rotated it, pin the new one: outpost publishers pin ${key.publisher}/${key.id}=${key.publicKey} --replace --url ${url}`);
+    throw new Error(`${key.publisher}/${key.id} is pinned to another key, not this key file's. If you rotated it, pin the new one: legible-app publishers pin ${key.publisher}/${key.id}=${key.publicKey} --replace --url ${url}`);
   }
   if (!mine && pinned.length) {
-    throw new Error(`${key.publisher} is pinned with other keys (${pinned.map((k) => k.id).join(", ")}), not ${key.id}. To trust this one too: outpost publishers pin ${key.publisher}/${key.id}=${key.publicKey} --url ${url}`);
+    throw new Error(`${key.publisher} is pinned with other keys (${pinned.map((k) => k.id).join(", ")}), not ${key.id}. To trust this one too: legible-app publishers pin ${key.publisher}/${key.id}=${key.publicKey} --url ${url}`);
   }
 
   if (sequence === undefined) {
@@ -245,14 +245,14 @@ export async function publish(o, { url, token, call }) {
     await call(url, token, `/api/publishers/${key.publisher}`, {
       method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ keys: [{ id: key.id, publicKey: key.publicKey }] }),
     });
-    console.log(`pinned ${key.publisher}/${key.id}=${key.publicKey}: this outpost now takes releases signed with it`);
+    console.log(`pinned ${key.publisher}/${key.id}=${key.publicKey}: this host now takes releases signed with it`);
   }
   return upload(zip, { url, token });
 }
 
 export async function publishers(o, { url, token, call }) {
   const [, sub, arg] = o._;
-  if (!url) throw new Error("outpost publishers needs --url");
+  if (!url) throw new Error("legible-app publishers needs --url");
   if (sub === "list") {
     for (const p of await call(url, token, "/api/publishers")) for (const k of p.keys) console.log(`${p.domain}/${k.id}=${k.publicKey}`);
     return;

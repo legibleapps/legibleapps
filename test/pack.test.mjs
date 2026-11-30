@@ -18,7 +18,7 @@ const PACKAGES = {
   sdk: ["package.json", "LICENSE", "index.js", "html.js", "markdown.js"],
   cli: [
     "package.json", "LICENSE",
-    "outpost.mjs", "build.mjs", "sbom.mjs", "release.mjs", "advisories.mjs", "deploy.mjs", "dev.mjs", "check.mjs",
+    "legible-app.mjs", "build.mjs", "sbom.mjs", "release.mjs", "advisories.mjs", "deploy.mjs", "dev.mjs", "check.mjs",
     "runtime.mjs", "login.mjs", "access-log.mjs",
     "lib/bundle.js", "lib/release.js", "lib/osv.js",
   ],

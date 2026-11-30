@@ -23,7 +23,7 @@ able to do before you let it run:
 | [`conformance/`](conformance/) | The cases a runtime must pass, the probe apps, and the runner |
 | [`bench/`](bench/) | The same workloads on any runtime, timed from outside |
 | [`sdk/`](sdk/) | `@legibleapps/sdk`: helpers an app may bundle (`html`, `markdown`) |
-| [`cli/`](cli/) | `@legibleapps/cli`: `outpost build`, `release`, `publish`, `dev`, `check`, and the commands that speak a host's own API |
+| [`cli/`](cli/) | `@legibleapps/cli`: `legible-app build`, `release`, `publish`, `dev`, `check`, and the commands that speak a host's own API |
 | [`test/`](test/) | This repository's own tests: `mise run test` |
 
 A host is what runs apps and keeps an identity: a hostname, a key set, its
@@ -40,8 +40,8 @@ mise run test     # npm ci, then the tests
 ## Runtimes
 
 Each runtime keeps its own conformance adapter and runs the suite against
-itself (`CONFORMANCE_ADAPTER=… mise run conformance`). `outpost dev` and
-`outpost check` start a runtime to run an app against; today that is the
+itself (`CONFORMANCE_ADAPTER=… mise run conformance`). `legible-app dev` and
+`legible-app check` start a runtime to run an app against; today that is the
 reference runtime's, from an outposts checkout (`OUTPOST_RUNTIME_DIR`).
 
 ## Licences

@@ -1,13 +1,13 @@
-// outpost check: drive an app as a black box on a throwaway outpost and
+// legible-app check: drive an app as a black box on a throwaway host and
 // report what a reviewer would want to know (docs/superpowers/specs/
 // 2026-11-28-apps-from-catalogs-design.md § Automated checks). A proof of
 // concept: no browser (apps with script aren't driven), no egress, no
 // schedules.
 //
-//   outpost check <appDir> [--fixture NAME] [--json FILE]
+//   legible-app check <appDir> [--fixture NAME] [--json FILE]
 //
-// It starts `outpost dev` with only this app (conformance/adapters/
-// outpost-dev.mjs, so ports 9876, 8788 and 8789), loads the app's fixture,
+// It starts `legible-app dev` with only this app (through the runtime's
+// adapter, so ports 9876, 8788 and 8789), loads the app's fixture,
 // adds generated people so each tier has two, and then, as each person, only
 // over HTTP:
 //
@@ -40,7 +40,7 @@
 // what lower tiers typed. Everyone always sees their own.
 //
 // It never reads the app's code or database: only HTTP at the app, and the
-// outpost's records export as the deploy token (for coverage).
+// host's records export as the deploy token (for coverage).
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { loadFixture } from "./dev.mjs";
@@ -561,7 +561,7 @@ export async function check({ appDir, fixture = "small", adapter } = {}) {
 
 export function formatReport({ findings, matrix, coverage }) {
   const lines = [];
-  lines.push(`outpost check ${coverage.app}: ${findings.filter((f) => f.severity === "high").length} high, ${findings.filter((f) => f.severity === "medium").length} medium, ${findings.filter((f) => f.severity === "info").length} info`);
+  lines.push(`legible-app check ${coverage.app}: ${findings.filter((f) => f.severity === "high").length} high, ${findings.filter((f) => f.severity === "medium").length} medium, ${findings.filter((f) => f.severity === "info").length} info`);
   for (const f of findings) lines.push(`  ${f.severity.padEnd(6)} ${f.check.padEnd(9)} ${f.detail}`);
   lines.push("", "Who saw whose canaries (row saw column's; canaries counted per response):");
   const subs = coverage.people.map((p) => p.sub);

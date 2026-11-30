@@ -1,10 +1,10 @@
-// Deploy a built bundle (a folder `outpost build` wrote): upload the static
-// files the outpost doesn't have yet, each under its hash, then the bundle.
+// Deploy a built bundle (a folder `legible-app build` wrote): upload the static
+// files the host doesn't have yet, each under its hash, then the bundle.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// base: the outpost's URL. path: /api/apps, or /api/dev/apps for outpost dev.
-// Returns what the outpost answered: { id, version, bundleHash, files }.
+// base: the host's URL. path: /api/apps, or /api/dev/apps for legible-app dev.
+// Returns what the host answered: { id, version, bundleHash, files }.
 export async function deployBundle(base, token, dir, path = "/api/apps") {
   const at = base.replace(/\/$/, "");
   const auth = token ? { authorization: `Bearer ${token}` } : {};

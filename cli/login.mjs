@@ -1,8 +1,8 @@
-// outpost login: sign in as yourself, so the admin API (and the access log)
-// knows who is calling. The outpost asks in the browser first, then hands
+// legible-app login: sign in as yourself, so the admin API (and the access log)
+// knows who is calling. The host asks in the browser first, then hands
 // the CLI a one-time code, which the CLI trades with its PKCE verifier for a
 // token (platform/src/auth.js, /auth/cli). The token never travels in a URL
-// and is never printed: it lives in a 0600 file per outpost host, and is only
+// and is never printed: it lives in a 0600 file per host, and is only
 // ever sent over https (or to localhost).
 //
 //   listener: open <url>/auth/cli?state&port&challenge; the browser comes back
@@ -21,11 +21,11 @@ const LISTEN_MS = 5 * 60 * 1000;
 
 const tokenFile = (url) => {
   const base = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
-  return join(base, "outpost", `${new URL(url).host}.json`);
+  return join(base, "legible-app", `${new URL(url).host}.json`);
 };
 
 // Whether a token may travel to this URL: over https, or to this computer
-// (localhost, *.localhost as outpost dev uses, 127.0.0.1, ::1). A token is
+// (localhost, *.localhost as legible-app dev uses, 127.0.0.1, ::1). A token is
 // saved per host, not per scheme, so without this a mistyped http:// would
 // send the 12-hour admin token in clear text.
 export function safeForToken(url) {
@@ -97,7 +97,7 @@ function defaultOpen(url) {
 }
 
 async function defaultReadCode(url) {
-  console.error(`Open this address in a browser where you are signed in to the outpost, and authorize the CLI:\n\n  ${url}\n`);
+  console.error(`Open this address in a browser where you are signed in to the host, and authorize the CLI:\n\n  ${url}\n`);
   const rl = createInterface({ input: process.stdin, output: process.stderr });
   try {
     return await new Promise((resolve, reject) => {
@@ -122,19 +122,19 @@ const sameState = (got, want) => {
 const page = (title, text) =>
   `<!doctype html><meta charset="utf-8"><title>${title}</title><h1>${title}</h1><p>${text}</p>`;
 
-// Sign in to the outpost at `url`. Resolves to { user, exp } once the token
+// Sign in to the host at `url`. Resolves to { user, exp } once the token
 // is saved. `open` and `readCode` stand in for the browser and the terminal
 // in tests; `timeout` bounds the wait for the browser.
 export async function login(url, { paste = false, open = defaultOpen, readCode = defaultReadCode, timeout = LISTEN_MS } = {}) {
   if (!safeForToken(url)) {
-    throw new Error(`outpost login: ${url} isn't https: the token would travel in clear text (only localhost may use http)`);
+    throw new Error(`legible-app login: ${url} isn't https: the token would travel in clear text (only localhost may use http)`);
   }
   const base = url.replace(/\/$/, "");
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const state = randomBytes(24).toString("base64url");
 
-  // No cookie and no Origin: the outpost refuses this exchange from a browser.
+  // No cookie and no Origin: the host refuses this exchange from a browser.
   const trade = async (code) => {
     const res = await fetch(`${base}/auth/cli/token`, {
       method: "POST",
@@ -145,7 +145,7 @@ export async function login(url, { paste = false, open = defaultOpen, readCode =
     if (!res.ok) throw new Error(`${res.status} ${text}`);
     const { token, exp, user } = JSON.parse(text);
     if (typeof token !== "string" || !token.startsWith("cli.") || typeof exp !== "number" || !user) {
-      throw new Error("the outpost's answer is not a CLI token");
+      throw new Error("the host's answer is not a CLI token");
     }
     save(base, { token, user, exp });
     return { user, exp };
@@ -187,8 +187,8 @@ function waitForCallback(server, state, timeout, trade) {
       close(true);
       reject(new Error(why));
     };
-    const timer = setTimeout(() => stop("outpost login timed out waiting for the browser"), timeout);
-    cancel = () => stop("outpost login cancelled");
+    const timer = setTimeout(() => stop("legible-app login timed out waiting for the browser"), timeout);
+    cancel = () => stop("legible-app login cancelled");
     // Anyone who can reach the port can send anything: no request may throw
     // out of here, or the login (and the process) would die with it.
     server.on("request", (req, res) => {
@@ -210,7 +210,7 @@ function waitForCallback(server, state, timeout, trade) {
       if (done || req.method !== "GET" || u.pathname !== "/callback") return reply(404, "Not found", "");
       const code = u.searchParams.get("code");
       if (!sameState(u.searchParams.get("state"), state) || !code) {
-        return reply(400, "Not this sign-in", "This isn't the sign-in the outpost CLI is waiting for.");
+        return reply(400, "Not this sign-in", "This isn't the sign-in the legible-app CLI is waiting for.");
       }
       done = true;
       finish(code, reply).catch(() => {});
@@ -219,10 +219,10 @@ function waitForCallback(server, state, timeout, trade) {
       clearTimeout(timer);
       try {
         const got = await trade(code);
-        reply(200, "Signed in", "The outpost CLI is signed in. You can close this tab.");
+        reply(200, "Signed in", "The legible-app CLI is signed in. You can close this tab.");
         resolve(got);
       } catch (e) {
-        reply(400, "Sign-in failed", "The outpost CLI could not finish signing in. Close this tab and try again.");
+        reply(400, "Sign-in failed", "The legible-app CLI could not finish signing in. Close this tab and try again.");
         reject(e);
       } finally {
         close();

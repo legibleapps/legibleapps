@@ -1,4 +1,4 @@
-// The SBOM of what `outpost build` ships: a CycloneDX 1.6 document listing the
+// The SBOM of what `legible-app build` ships: a CycloneDX 1.6 document listing the
 // npm packages whose code is in the bundle, and this repository's own code
 // (the SDK) as one component. It has no serial number and no timestamp, so the
 // same source gives the same bytes wherever it was built, and it is not part of
@@ -74,9 +74,9 @@ export function versionIn(root) {
   }
 }
 
-// The label of an input as the fixed-paths plugin gave it ("outpost:" is
+// The label of an input as the fixed-paths plugin gave it ("legible-app:" is
 // esbuild's namespace prefix in the metafile).
-const labelOf = (input) => input.replace(/^outpost:/, "");
+const labelOf = (input) => input.replace(/^legible-app:/, "");
 
 // A package's label: node_modules/..., maybe after the tree it came from
 // (source/, or app/ and a ^/ per folder above the app). Anything else under

@@ -1,39 +1,39 @@
 #!/usr/bin/env node
-// outpost: build and deploy apps, export and verify records.
+// legible-app: build, release and deploy apps, export and verify records.
 //
 // Whoever runs a host can add commands of their own (sealing credentials,
 // reading its logs) through run(argv, commands).
 //
-//   outpost build  <appDir>
-//   outpost deploy <appDir>        --url URL --token TOKEN
-//   outpost dev    <appDir>...     [--fixture NAME]   (a local outpost; see cli/dev.mjs)
-//   outpost check  <appDir> [--fixture NAME] [--json FILE]   (drives the app as a black box on a throwaway
-//                outpost and reports leaks, missing tier checks, injection and 5xx; see cli/check.mjs.
-//                Exit 0: no high finding; 1: one or more; 2: it couldn't run. Ports as outpost dev)
-//   outpost records [--type T]...  --url URL --token TOKEN [--out file]
-//   outpost verify <recordsFile>   --url URL   (against the outpost's key set: every key it has used)
-//   outpost keys rotate --url URL        (a new record key; the old one is retired, its records still verify)
-//   outpost keys revoke <keyId> --url URL (after a compromise: what that key signed stops verifying)
-//   outpost login  --url URL [--paste]   (sign in as yourself; see cli/login.mjs)
-//   outpost logout --url URL
-//   outpost access-log [--since 30d] [--who EMAIL] [--kind K]... --url URL   (NDJSON, oldest first)
-//   outpost access-log note --reason TEXT --url URL   (a break-glass note, as the signed-in person)
-//   outpost release <appDir> --key KEY.json --sequence N --release TEXT [--notes FILE] [--source URL@COMMIT] -o OUT.zip
+//   legible-app build  <appDir>
+//   legible-app deploy <appDir>        --url URL --token TOKEN
+//   legible-app dev    <appDir>...     [--fixture NAME]   (a local host; see cli/dev.mjs)
+//   legible-app check  <appDir> [--fixture NAME] [--json FILE]   (drives the app as a black box on a throwaway
+//                host and reports leaks, missing tier checks, injection and 5xx; see cli/check.mjs.
+//                Exit 0: no high finding; 1: one or more; 2: it couldn't run. Ports as legible-app dev)
+//   legible-app records [--type T]...  --url URL --token TOKEN [--out file]
+//   legible-app verify <recordsFile>   --url URL   (against the host's key set: every key it has used)
+//   legible-app keys rotate --url URL        (a new record key; the old one is retired, its records still verify)
+//   legible-app keys revoke <keyId> --url URL (after a compromise: what that key signed stops verifying)
+//   legible-app login  --url URL [--paste]   (sign in as yourself; see cli/login.mjs)
+//   legible-app logout --url URL
+//   legible-app access-log [--since 30d] [--who EMAIL] [--kind K]... --url URL   (NDJSON, oldest first)
+//   legible-app access-log note --reason TEXT --url URL   (a break-glass note, as the signed-in person)
+//   legible-app release <appDir> --key KEY.json --sequence N --release TEXT [--notes FILE] [--source URL@COMMIT] -o OUT.zip
 //                (builds the app and packs it, with its software-release record, as a Legible Records bundle
 //                signed with the publisher's key file, as `legible keys new -o` writes; the key file must be mode 0600)
-//   outpost install <zip> --url URL   (uploads a signed release; a signer approves it on the page printed. Needs outpost login)
-//   outpost publishers pin <domain>/<id>=<publicKey> [--replace] | list | remove <domain>  --url URL
-//                (the publishers whose signed releases the outpost accepts; needs outpost login as a signer.
+//   legible-app install <zip> --url URL   (uploads a signed release; a signer approves it on the page printed. Needs legible-app login)
+//   legible-app publishers pin <domain>/<id>=<publicKey> [--replace] | list | remove <domain>  --url URL
+//                (the publishers whose signed releases the host accepts; needs legible-app login as a signer.
 //                Another key under an id already pinned needs --replace)
-//   outpost publish <appDir> --key KEY.json --url URL [--release TEXT] [--sequence N] [--notes FILE] [--source URL@COMMIT] [-o OUT.zip]
+//   legible-app publish <appDir> --key KEY.json --url URL [--release TEXT] [--sequence N] [--notes FILE] [--source URL@COMMIT] [-o OUT.zip]
 //                (release, publishers pin and install in one: signs the app with the key file, pins the key if its
 //                publisher has nothing pinned yet, and uploads it for a signer to approve. The sequence defaults to one
-//                above the highest the outpost has seen for the app, the release to its title and version. Needs outpost login as a signer)
-//   outpost schedules [--json] --url URL   (scheduled apps, one line each: app, every, last success,
+//                above the highest the host has seen for the app, the release to its title and version. Needs legible-app login as a signer)
+//   legible-app schedules [--json] --url URL   (scheduled apps, one line each: app, every, last success,
 //                last error (its time and message), next run)
 //
-// URL can also come from OUTPOST_URL. The token is --token, else the one
-// outpost login saved for the URL's host, else OUTPOST_TOKEN.
+// URL can also come from LEGIBLE_APP_URL. The token is --token, else the one
+// legible-app login saved for the URL's host, else LEGIBLE_APP_TOKEN.
 import { createPublicKey, verify } from "node:crypto";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -86,24 +86,24 @@ const secrets = [];
 
 // commands: more commands, by name: { run(o, ctx), login?: true (a saved
 // login is checked, as for the commands below), vendorToken?: true (--token is
-// a vendor's, never sent to the outpost) }. ctx is { url, token, call, one, secrets }.
+// a vendor's, never sent to the host) }. ctx is { url, token, call, one, secrets }.
 export async function run(argv, commands = {}) {
   const o = args(argv);
   const [cmd, target] = o._;
   const extra = Object.hasOwn(commands, cmd) ? commands[cmd] : null;
-  const url = one(o, "url", "OUTPOST_URL");
+  const url = one(o, "url", "LEGIBLE_APP_URL");
   // A saved login that has expired, or that would go over plain http, stops
-  // the commands that send a token rather than quietly sending OUTPOST_TOKEN
+  // the commands that send a token rather than quietly sending LEGIBLE_APP_TOKEN
   // (the deploy token, which names nobody) instead. --token is used as given.
   // (For a command with vendorToken, --token is the vendor's, never the platform's.)
   const own = extra?.vendorToken ? undefined : o.token?.[0];
   const saved = url && !own ? savedLogin(url) : null;
   if (extra?.login || ["deploy", "records", "access-log", "keys", "schedules", "install", "publishers", "publish"].includes(cmd)) {
     const host = url && new URL(url).host;
-    if (saved?.expired) throw new Error(`login expired for ${host}: run outpost login --url ${url}`);
+    if (saved?.expired) throw new Error(`login expired for ${host}: run legible-app login --url ${url}`);
     if (saved?.insecure) throw new Error(`not sending the login for ${host} over ${new URL(url).protocol}: use https://${host}`);
   }
-  const token = own ?? saved?.token ?? process.env.OUTPOST_TOKEN;
+  const token = own ?? saved?.token ?? process.env.LEGIBLE_APP_TOKEN;
   secrets.push(token);
 
   if (extra) {
@@ -167,23 +167,23 @@ export async function run(argv, commands = {}) {
     return;
   }
   if (cmd === "keys") {
-    if (!url) throw new Error("outpost keys needs --url");
+    if (!url) throw new Error("legible-app keys needs --url");
     if (target === "rotate") {
       const r = await call(url, token, "/api/keys/rotate", { method: "POST" });
       console.log(`rotated: records are signed with key ${r.keyId} from now on; key ${r.previous} is retired and what it signed still verifies`);
-      console.log(`readers that pin or approve this outpost's keys must approve key ${r.keyId}`);
+      console.log(`readers that pin or approve this host's keys must approve key ${r.keyId}`);
       return;
     }
     if (target === "revoke") {
       const id = o._[2];
-      if (!id) throw new Error("outpost keys revoke needs a key id");
+      if (!id) throw new Error("legible-app keys revoke needs a key id");
       const r = await call(url, token, "/api/keys/revoke", {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }),
       });
       console.log(`revoked key ${r.id} at ${r.revoked_at}: nothing it signed verifies any more`);
       return;
     }
-    throw new Error("usage: outpost keys rotate|revoke <keyId> --url URL");
+    throw new Error("usage: legible-app keys rotate|revoke <keyId> --url URL");
   }
   if (cmd === "release") {
     const { release } = await import("./release.mjs");
@@ -196,7 +196,7 @@ export async function run(argv, commands = {}) {
     return;
   }
   if (cmd === "schedules") {
-    if (!url) throw new Error("outpost schedules needs --url");
+    if (!url) throw new Error("legible-app schedules needs --url");
     const rows = await call(url, token, "/api/schedules");
     if (o.json?.[0]) { console.log(JSON.stringify(rows, null, 2)); return; }
     for (const r of rows) {
@@ -208,23 +208,23 @@ export async function run(argv, commands = {}) {
   }
   if (cmd === "login") {
     const { login } = await import("./login.mjs");
-    if (!url) throw new Error("outpost login needs --url");
+    if (!url) throw new Error("legible-app login needs --url");
     const { user, exp } = await login(url, { paste: Boolean(o.paste) });
     console.log(`signed in to ${new URL(url).host} as ${user.name ?? user.sub} (${user.email ?? "no email"}), ${user.tier}, until ${new Date(exp * 1000).toISOString()}`);
     return;
   }
   if (cmd === "logout") {
     const { logout } = await import("./login.mjs");
-    if (!url) throw new Error("outpost logout needs --url");
+    if (!url) throw new Error("legible-app logout needs --url");
     console.log(logout(url) ? `signed out of ${new URL(url).host}` : `not signed in to ${new URL(url).host}`);
     return;
   }
   if (cmd === "access-log") {
     const { exportLog, note } = await import("./access-log.mjs");
-    if (!url) throw new Error("outpost access-log needs --url");
+    if (!url) throw new Error("legible-app access-log needs --url");
     if (target === "note") {
       const reason = one(o, "reason");
-      if (typeof reason !== "string" || !reason.trim()) throw new Error("outpost access-log note needs --reason TEXT");
+      if (typeof reason !== "string" || !reason.trim()) throw new Error("legible-app access-log note needs --reason TEXT");
       await note(url, token, reason);
       console.error("note recorded");
       return;
@@ -241,12 +241,12 @@ export async function run(argv, commands = {}) {
   }
   if (cmd === "check") {
     const { check, formatReport } = await import("./check.mjs");
-    if (!o._[1]) throw new Error("usage: outpost check <appDir> [--fixture NAME] [--json FILE]");
+    if (!o._[1]) throw new Error("usage: legible-app check <appDir> [--fixture NAME] [--json FILE]");
     let report;
     try {
       report = await check({ appDir: o._[1], fixture: o.fixture?.[0] ?? "small" });
     } catch (e) {
-      console.error(`outpost check couldn't run: ${e.message ?? e}`);
+      console.error(`legible-app check couldn't run: ${e.message ?? e}`);
       process.exit(2);
     }
     console.log(formatReport(report));
@@ -254,12 +254,12 @@ export async function run(argv, commands = {}) {
     process.exit(report.findings.some((f) => f.severity === "high") ? 1 : 0);
   }
   const names = ["build", "deploy", "dev", "check", "records", "verify", "keys", "release", "install", "publishers", "publish", "schedules", "login", "logout", "access-log", ...Object.keys(commands)];
-  console.log(`usage: outpost ${names.join("|")} (see the header of cli/outpost.mjs)`);
+  console.log(`usage: legible-app ${names.join("|")} (see the header of cli/legible-app.mjs)`);
   process.exitCode = 2;
 }
 
 // Errors from curl or DuckDB can echo a request; never print a credential.
-export function fail(e, env = ["OUTPOST_TOKEN"]) {
+export function fail(e, env = ["LEGIBLE_APP_TOKEN"]) {
   let msg = String(e?.message ?? e);
   for (const k of env) {
     const v = process.env[k];

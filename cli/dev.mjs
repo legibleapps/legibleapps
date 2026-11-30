@@ -1,14 +1,14 @@
-// outpost dev: a local outpost with one or more apps in it.
+// legible-app dev: a local host with one or more apps in it.
 //
-//   outpost dev apps/policies --fixture small
+//   legible-app dev apps/policies --fixture small
 //
-// The outpost is at http://localhost:9876 and each app at http://<id>.localhost:9876,
+// The host is at http://localhost:9876 and each app at http://<id>.localhost:9876,
 // which browsers resolve to this machine.
 //
 // Starts the signer (throwaway key), the egress proxy beside it and celld
 // (empty state, dev sign-in), builds and deploys each app, loads the
 // fixture's records as the people in it, prints a sign-in link per person,
-// and redeploys an app when its files change. Everything the services print goes to .outpost-dev/log.jsonl.
+// and redeploys an app when its files change. Everything the services print goes to .legible-app-dev/log.jsonl.
 //
 // Dev deploys and fixture records go through /api/dev/*, which exists only
 // when the platform runs with DEV_LOGIN=1.
@@ -114,12 +114,12 @@ async function up(url, tries = 120) {
 }
 
 export async function dev(appDirs, { fixture } = {}) {
-  if (!appDirs.length) throw new Error("usage: outpost dev <appDir>... [--fixture NAME]");
+  if (!appDirs.length) throw new Error("usage: legible-app dev <appDir>... [--fixture NAME]");
   const apps = appDirs.map((d) => ({ dir: resolve(d) }));
   // Read fixtures before starting anything, so a mistake in one costs nothing.
   for (const a of apps) a.fixture = fixture ? loadFixture(a.dir, fixture) : null;
 
-  const logDir = join(process.cwd(), ".outpost-dev");
+  const logDir = join(process.cwd(), ".legible-app-dev");
   mkdirSync(logDir, { recursive: true });
   const logFile = join(logDir, "log.jsonl");
   writeFileSync(logFile, "");
@@ -136,11 +136,11 @@ export async function dev(appDirs, { fixture } = {}) {
   const osv = process.env.OUTPOST_DEV_OSV_URL;
   const wanted = `DEPLOY_TOKEN_SHA256=${hash}\nDEV_LOGIN=1\n${osv ? `OSV_URL=${osv}\n` : ""}`;
   if (existsSync(vars) && readFileSync(vars, "utf8") !== wanted) {
-    throw new Error(`${vars} exists and isn't the one outpost dev writes. Remove it and run again.`);
+    throw new Error(`${vars} exists and isn't the one legible-app dev writes. Remove it and run again.`);
   }
   writeFileSync(vars, wanted);
 
-  const keys = mkdtempSync(join(tmpdir(), "outpost-dev-keys-"));
+  const keys = mkdtempSync(join(tmpdir(), "legible-app-dev-keys-"));
   const children = [];
   let stopping = false;
   const stop = (code) => {
@@ -172,7 +172,7 @@ export async function dev(appDirs, { fixture } = {}) {
   // stored, not a clean one. The signer and the egress proxy keep running.
   // Prints "ready again after a crash" once it answers.
   //
-  // With .outpost-dev/lose-node present, it loses the node instead
+  // With .legible-app-dev/lose-node present, it loses the node instead
   // (node-loss/1): after the kill, everything celld kept on the node (each
   // Durable Object's database and log, .celld/dev/runtime) is deleted, and
   // only its bucket (.celld/dev/objects.sqlite3) is kept, which celld
@@ -234,7 +234,7 @@ export async function dev(appDirs, { fixture } = {}) {
     });
     startCelld(true);
     if (!(await up(`${SIGNER_URL}/public-key`)) || !(await up(`${EGRESS_URL}/healthz`)) || !(await up(`${URL_BASE}/healthz`))) {
-      console.error(`the outpost did not start. See ${logFile}`);
+      console.error(`the host did not start. See ${logFile}`);
       stop(1);
     }
 
@@ -270,7 +270,7 @@ export async function dev(appDirs, { fixture } = {}) {
     for (const a of apps) {
       // Not what a build writes: the bundle, and the files a build step makes.
       const manifest = JSON.parse(readFileSync(join(a.dir, "legible-app.json"), "utf8"));
-      const made = [".outpost", ...(manifest.assets?.build ? [manifest.assets.dir] : [])].map((d) => join(a.dir, d));
+      const made = [".legible-app", ...(manifest.assets?.build ? [manifest.assets.dir] : [])].map((d) => join(a.dir, d));
       const paths = [a.dir, SDK_DIR];
       const stamp = () => stampOf(paths, made);
       let seen = stamp();

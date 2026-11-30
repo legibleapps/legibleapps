@@ -1,4 +1,4 @@
-// Fixtures for `outpost dev`: people and the records they emit, in order.
+// Fixtures for `legible-app dev`: people and the records they emit, in order.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
