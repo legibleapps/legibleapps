@@ -22,6 +22,12 @@ host rather than to its apps, is in [runtime profiles](runtime-profiles.md).
 Nothing outside this page and the ones it links to overrides it: an
 implementation's own guides for writing an app explain it, never change it.
 
+Where this page says what **the reference runtime** does, it means the one
+built with this repository. Today that runs apps on celld, a Durable Object
+host, but nothing here depends on celld: what an app may rely on is what
+this page says, which a runtime with no Workers code in it (the Rust
+runtime, on QuickJS) also provides.
+
 ## An app
 
 An app is a bundle: one ES module, its manifest, and optionally static files.
@@ -32,11 +38,15 @@ An app is a bundle: one ES module, its manifest, and optionally static files.
   Durable Object as Workers defines one: an instance has `this.ctx` and
   `this.env`. The runtime creates one instance per app, and calls its
   `fetch(request)` for each request to the app that isn't for one of its
-  files. A runtime built on Workers maps `legible:app` itself; celld's does
-  so when it loads an app, to Workers' `DurableObject`.
+  files. A runtime built on Workers maps `legible:app` itself; the reference
+  runtime does so when it loads an app, to Workers' `DurableObject`. Only
+  part of the Durable Object API is the contract's: § Storage and the
+  WebSockets below, and what [the Workers API an app
+  uses](workers-api.md#thisctx) lists as in the contract.
 - **The runtime is the Workers runtime API** at the manifest's
   `compatibilityDate`, with no network (§ Guarantees). *Not yet enforced:*
-  which other Workers APIs an app may use; today, what celld provides.
+  which other Workers APIs an app may use. [The Workers API an app
+  uses](workers-api.md) lists what runtimes provide today.
 - **`this.ctx.storage`** is the app's own storage (§ Storage). It survives
   new versions of the app and nothing else can read it.
 - **WebSockets** through the Durable Object API: `new WebSocketPair()`,
@@ -156,7 +166,7 @@ The cursor gives:
 
 Given several statements, `exec` runs them in order and returns the last
 one's cursor. Bindings are for a call with one statement: with several, a
-runtime may refuse them (celld does).
+runtime may refuse them (the reference runtime does).
 
 **Refused SQL.** A statement that would step outside the app's own database
 or around the runtime's handling of it throws:
@@ -171,7 +181,10 @@ or around the runtime's handling of it throws:
   `table_info`) is allowed, as is `foreign_keys`.
 
 Tables whose names start with `_cf_` are the runtime's (the key-value store
-lives in one). An app neither reads nor writes them.
+lives in one). An app neither reads nor writes them. The prefix is the one
+Cloudflare's Durable Objects reserve, so an app's tables are valid on both.
+Any other name SQLite allows is the app's, including ones that start with
+`_`, such as an ORM's `_prisma_migrations` or `__drizzle_migrations`.
 
 **`this.ctx.storage.transactionSync(fn)`** runs `fn` in a transaction: if
 `fn` throws, nothing it wrote is kept and the error is rethrown; otherwise
@@ -193,7 +206,7 @@ wrote is undone.
 
 Keys are strings. A value that is JSON (an object, array, string, number,
 boolean or `null`, nested) comes back equal to what was put. Anything else is
-the runtime's own: celld keeps what structured clone can copy, and another
+the runtime's own: the reference runtime keeps what structured clone can copy, and another
 runtime may refuse it, so an app that must run anywhere stores JSON.
 
 **`this.ctx.blockConcurrencyWhile(fn)`**, called in the constructor: no

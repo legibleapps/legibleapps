@@ -3,8 +3,9 @@
 Status: **first draft**, from what the apps in this repository use as of
 2026-11-29. Not yet part of [the app contract](app-contract.md), which lists
 the Workers API subset as a known gap. This page is the evidence the subset
-will be chosen from: an app that uses only what is here runs on celld today,
-and on a runtime that provides exactly this.
+will be chosen from: an app that uses only what the contract and the Rust
+runtime both have, below, runs on the reference runtime and the Rust
+runtime today, and on a runtime that provides exactly this.
 
 It was made by reading the reference implementation's first apps (a policy
 library, and fetchers for Aikido, Socket and GitHub), `sdk/` and
@@ -26,15 +27,33 @@ run time.
 
 ## `this.ctx`
 
-| API | Used by | Status |
-|---|---|---|
-| `this.ctx.storage.sql.exec(query, ...bindings)` and its cursor's `.toArray()` | aikido, socket, github, the probe | In the contract (§ Storage) |
-| The cursor's `.one()`, `.raw()`, `.columnNames`, `.rowsWritten`; `transactionSync`; `blockConcurrencyWhile`; `storage.kv` | the probe; an app's `storage.kv`, and writes with no `await` between them committed together, are relied on| In the contract (§ Storage), each with a conformance case |
-| `this.ctx.acceptWebSocket(ws)` | the probe | In the contract (§ An app) |
-| `this.ctx.getWebSockets()` | nothing yet | Works on celld; not in the contract. Needed when an app broadcasts to everyone connected, such as a live presenter screen |
-| `storage.setAlarm` | nothing | **Not available:** celld runs apps as facets, which can't set alarms. An app's timing comes from `schedule` |
-| The promise-based `storage.get`/`put`/`list`, `deleteAll`, `waitUntil` | nothing | Work on celld; not in the contract |
-| Point-in-time recovery bookmarks | nothing | Not on celld |
+What of the Durable Object API an app gets. The contract's column is what
+an app may rely on. The Rust runtime's is what it implements as of
+2026-11-30: it runs apps on QuickJS, with no Workers code, so its column is
+the API written from the contract alone, and the best guide to what a
+runtime other than the reference one will have. The reference runtime runs
+on celld today, which as a Workers Durable Object host has more (the
+promise-based storage API, `deleteAll`); that is celld's, and may not
+outlast it.
+
+| API | Used by | Contract | Rust runtime |
+|---|---|---|---|
+| `storage.sql.exec(query, ...bindings)`; the cursor's `.toArray()`, `.one()`, `.raw()`, `.columnNames`, `.rowsWritten`, and iterating it | aikido, socket, github, the probe | Yes (§ Storage) | Yes |
+| The cursor's `.rowsRead`; `storage.sql.databaseSize` | nothing | No | Yes |
+| `storage.kv`: `get`, `put`, `delete`, `list` | the probe | Yes (§ Storage) | Yes; `put` refuses a value that isn't JSON |
+| `storage.transactionSync(fn)` | the probe; writes that must land together | Yes (§ Storage) | Yes, a savepoint inside another |
+| `blockConcurrencyWhile(fn)` | the probe | Yes (§ Storage) | Yes |
+| `acceptWebSocket(ws)`, then `webSocketMessage(ws, message)` | the probe | Yes (§ An app) | Yes |
+| `acceptWebSocket(ws, tags)`, `getWebSockets(tag)`, `getTags(ws)` | nothing yet | No. Needed when an app broadcasts to everyone connected, such as a live presenter screen | Yes, for the instance's open sockets |
+| `webSocketClose(ws, code, reason, wasClean)` | nothing | No (§ Known gaps) | Yes |
+| `ws.serializeAttachment(v)`, `ws.deserializeAttachment()` | nothing | No | Yes, kept in the instance's memory: gone with it |
+| `webSocketError`, `setWebSocketAutoResponse`, `getHibernatableWebSocketEventTimeout` | nothing | No | Absent: `webSocketError` is never called |
+| `ctx.id`: `toString()`, `name`, `equals()` | nothing | No | Yes: the app's id |
+| `waitUntil(p)` | nothing | No | Accepted, but keeps nothing alive; a rejection is logged |
+| `abort()` | nothing | No | Throws |
+| `storage.setAlarm`, `getAlarm`, `deleteAlarm`; `alarm()` | nothing | **Not available:** an app's timing comes from `schedule` | `setAlarm` throws, `getAlarm` gives `null`, `deleteAlarm` does nothing, `alarm()` is never called |
+| The promise-based `storage.get`, `put`, `delete`, `list`; `deleteAll`; `sync` | nothing | No | Absent |
+| Point-in-time recovery bookmarks | nothing | No | Absent |
 
 ## Globals
 
