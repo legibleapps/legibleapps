@@ -670,6 +670,58 @@ Two runs of an app never overlap: a slot that comes while a run is under
 way is skipped, unless that run has gone on for 30 minutes or one
 interval, whichever is longer, when it is stopped and a new one starts.
 
+For example, a fetcher that publishes a repository's releases once an
+hour, through a credential a signer set for `api.github.com`. Its manifest:
+
+```json
+{
+  "id": "releases",
+  "version": 1,
+  "egress": [{ "credential": "github" }],
+  "streams": [{
+    "name": "releases", "type": "example.github.release", "version": 1,
+    "schema": "schemas/example.github.release/v1.json"
+  }],
+  "schedule": { "every": "1h" }
+}
+```
+
+Its module: the job is the default export, and `App` shows how it is going.
+
+```js
+import { LegibleApp } from "legible:app";
+
+export default {
+  async scheduled({ scheduledAt }, env) {
+    const res = await env.EGRESS.fetch("github", {
+      path: "/repos/legibleapps/legibleapps/releases",
+      query: "per_page=100",
+      headers: { accept: "application/vnd.github+json" },
+    });
+    // Throwing fails the run: SCHEDULE.status() shows why, and the next
+    // slot tries again. The published set stays as it was.
+    if (!res.ok) throw new Error(`GitHub: ${res.status} ${res.headers.get("x-egress-error") ?? ""}`);
+    const releases = (await res.json()).map((r) => ({
+      $type: "example.github.release", version: 1,
+      id: String(r.id), tag: r.tag_name, publishedAt: r.published_at,
+    }));
+    // A set under half the size of the last one waits for a signer.
+    const result = await env.STREAMS.replace("releases", releases, { asOf: scheduledAt, minRatio: 0.5 });
+    await env.STATE.put("last", { at: scheduledAt, ...result });
+  },
+};
+
+export class App extends LegibleApp {
+  async fetch() {
+    return Response.json({
+      schedule: await this.env.SCHEDULE.status(),
+      last: await this.env.STATE.get("last"),
+      releases: await this.env.STREAMS.status("releases"),
+    });
+  }
+}
+```
+
 ## The manifest
 
 `legible-app.json`. A field not in this table is ignored. A list may be
