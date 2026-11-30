@@ -1,0 +1,33 @@
+{
+  "id": "app-errors-stay-private",
+  "title": "An app's exception answers 500 with the runtime's own words, not the app's message or stack",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/throw",
+      "says": "the app throws an error whose message the person must not see",
+      "expect": {
+        "status": 500,
+        "bodyExcludes": "probe-private-detail"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/throw",
+      "says": "nor where in the app's code it was thrown",
+      "expect": {
+        "status": 500,
+        "bodyExcludes": "#throwLater"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/echo",
+      "says": "and the app keeps answering",
+      "expect": { "status": 200 }
+    }
+  ]
+}

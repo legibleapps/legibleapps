@@ -1,0 +1,69 @@
+{
+  "id": "records-keyed",
+  "title": "A record emitted with a key replaces the record of its type with that key",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/put?key=k-one&note=one",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "a new key",
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "k-one",
+          "replaced": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/put?key=k-one&note=two",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "the same key again replaces it",
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "k-one",
+          "replaced": true
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=probe-note/v1&key=k-one",
+      "says": "and get finds the new one",
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "k-one",
+          "body": {
+            "note": "two"
+          }
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/put?key=Not%20a%20key&note=x",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "a key is lowercase letters, digits and single hyphens",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: record key must be"
+      }
+    }
+  ]
+}

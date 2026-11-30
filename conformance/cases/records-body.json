@@ -1,0 +1,33 @@
+{
+  "id": "records-body",
+  "title": "A record's body is an object of at most 256 KiB of JSON, kept as JSON has it",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/body?kind=list",
+      "headers": { "origin": "{app}" },
+      "says": "a body that isn't an object is refused",
+      "expect": { "status": 403, "bodyIncludes": "body must be an object" }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/body?kind=large",
+      "headers": { "origin": "{app}" },
+      "says": "a body of more than 256 KiB of JSON, counted as UTF-8 bytes, is refused",
+      "expect": { "status": 403, "bodyIncludes": "record body too large" }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/body?kind=gaps",
+      "headers": { "origin": "{app}" },
+      "says": "undefined in a list and NaN become null, and an undefined field is left out, as JSON.stringify has them",
+      "expect": { "status": 200, "json": { "body": { "a": [1, null, 2], "n": null } } }
+    }
+  ]
+}

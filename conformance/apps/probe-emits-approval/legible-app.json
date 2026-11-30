@@ -1,0 +1,8 @@
+{
+  "id": "probe-emits-approval",
+  "title": "Conformance: emits the runtime's approval type",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "records": { "emit": [{ "type": "app-approval/v2", "tier": "staff" }], "read": [] }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "cpu-time-not-waiting",
+  "title": "Time spent waiting doesn't count against the CPU limit",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/wait?ms=2500",
+      "says": "a request that waits 2.5 s, past its 1,000 ms CPU limit, running almost no code of its own, is answered",
+      "expect": { "status": 200, "json": { "waited": 2500 }, "minSeconds": 2.5 }
+    }
+  ]
+}

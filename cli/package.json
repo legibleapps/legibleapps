@@ -1,0 +1,21 @@
+{
+  "name": "@legibleapps/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Build, release, check and run apps. Monorail's own commands for an Outpost are in the outposts repository's cli/.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "outpost": "./outpost.mjs"
+  },
+  "files": [
+    "*.mjs",
+    "lib/*.js",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@legiblerecords/legible": "0.4.0",
+    "@legibleapps/sdk": "0.0.0",
+    "esbuild": "^0.25.0"
+  }
+}

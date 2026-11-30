@@ -1,0 +1,25 @@
+{
+  "id": "cpu-limit",
+  "title": "An app that never stops is stopped at its CPU limit, and the app still answers",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/spin",
+      "says": "the CPU limit (1,000 ms) ends the request with an error, in about that long, not many times it",
+      "expect": {
+        "status": 500,
+        "maxSeconds": 4
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/echo",
+      "says": "the next request is served",
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}

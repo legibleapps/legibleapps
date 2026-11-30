@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "result",
+  "type": "object",
+  "required": [
+    "$type",
+    "version",
+    "id",
+    "value"
+  ],
+  "properties": {
+    "$type": {
+      "const": "example.probe.result"
+    },
+    "version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string"
+    },
+    "value": {
+      "type": "integer"
+    }
+  }
+}

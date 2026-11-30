@@ -1,0 +1,26 @@
+{
+  "id": "bindings-only-when-declared",
+  "title": "An app gets EGRESS, STREAMS and SCHEDULE only when its manifest declares egress, streams and a schedule",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/bindings",
+      "says": "an app with a schedule and no egress or streams has APP, RECORDS, SCHEDULE and STATE",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "[\"APP\",\"RECORDS\",\"SCHEDULE\",\"STATE\"]"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/bindings",
+      "says": "one with egress and streams and no schedule has EGRESS and STREAMS, and no SCHEDULE",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "[\"APP\",\"EGRESS\",\"RECORDS\",\"STATE\",\"STREAMS\"]"
+      }
+    }
+  ]
+}

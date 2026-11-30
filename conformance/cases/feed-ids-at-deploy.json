@@ -1,0 +1,22 @@
+{
+  "id": "feed-ids-at-deploy",
+  "title": "A deploy that would give two different things one feed stream id is refused",
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "clash-one",
+      "says": "clash's stream a-b is the feed stream clash-a-b",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "install",
+      "appDir": "clash-two",
+      "says": "so clash-a's stream b can't be",
+      "expect": {
+        "installed": false
+      }
+    }
+  ]
+}

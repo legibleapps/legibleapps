@@ -1,0 +1,17 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      # What needs no runtime: the packages and what they ship, the contract's
+      # ties to its cases, the SDK, the CLI's own logic, the benchmark's checks.
+      # Conformance runs in each runtime's repository, with its adapter.
+      - run: mise run test

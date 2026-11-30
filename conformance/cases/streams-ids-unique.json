@@ -1,0 +1,39 @@
+{
+  "id": "streams-ids-unique",
+  "title": "Two streams of one type never carry the same id",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/right",
+      "says": "one stream holds a and b",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replaced": true,
+          "count": 2
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/copy?id=a",
+      "says": "another stream of the same type can't also hold a",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "stream copies: refused, nothing changed"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/copy?id=c",
+      "says": "an id of its own is fine",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "replaced 1"
+      }
+    }
+  ]
+}

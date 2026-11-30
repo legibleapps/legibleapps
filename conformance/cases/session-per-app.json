@@ -1,0 +1,16 @@
+{
+  "id": "session-per-app",
+  "title": "A session at one app is not a session at another",
+  "steps": [
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "sessionAt": "probe",
+      "path": "/api/hello",
+      "says": "probe's session at probe-files is sent to sign in",
+      "expect": {
+        "status": 302
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "storage-block-concurrency",
+  "title": "blockConcurrencyWhile in the constructor settles before any request reaches the app",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/storage/block-concurrency",
+      "says": "the constructor's awaited work finished first",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "ready before the first request"
+      }
+    }
+  ]
+}

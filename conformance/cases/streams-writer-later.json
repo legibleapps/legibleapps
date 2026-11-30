@@ -1,0 +1,39 @@
+{
+  "id": "streams-writer-later",
+  "title": "A writer kept by the app's instance takes appends and its commit in a later request",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write-later?step=begin",
+      "says": "one request begins a writer, appends a record and keeps the writer; nothing shows yet",
+      "expect": {
+        "status": 200,
+        "json": {
+          "begun": true,
+          "status": {
+            "asOf": null,
+            "count": null,
+            "held": null
+          }
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write-later?step=finish",
+      "says": "a later request appends another and commits: the set is both",
+      "expect": {
+        "status": 200,
+        "json": {
+          "result": {
+            "replaced": true,
+            "count": 2,
+            "sha256": "4c9aac6c8b554499f1b08bdbb6d7792082c9f03173b66f9bf14a8382ba66cfe3"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "id": "streams-writer-limits",
+  "title": "A writer refuses an append of more than 10,000 records, a set that grows past 16 MiB, and bad options to begin",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write-limits",
+      "says": "10,001 records in one append are refused, as a set that fails is, and end the writer; a set crossing 16 MiB on its 16th append of about 1.05 MiB is refused there and ends its writer; and the stream never changes",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"tooMany\":\"refused: stream w-limits: refused, nothing changed",
+        "json": {
+          "tooManyAfter": "refused",
+          "bigAppended": 15,
+          "bigAfter": "refused",
+          "status": {
+            "asOf": null,
+            "count": null,
+            "held": null
+          }
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write-limits",
+      "says": "the append that crosses 16 MiB is refused as a set that fails is",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"bigRefused\":\"refused: stream w-limits: refused, nothing changed"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write-limits",
+      "says": "begin refuses an asOf that isn't a time",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"badAsOf\":\"refused: asOf must be a time"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write-limits",
+      "says": "and a minRatio over 1",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"badMinRatio\":\"refused: minRatio must be a number from 0 to 1"
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "browser-form-posts",
+  "title": "A form on an app's own page posts to the app from a real browser",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "browser": "/form",
+      "click": "button",
+      "says": "a browser sends the form's POST with the app's origin, and the app answers it",
+      "expect": {
+        "status": 200,
+        "evaluate": "JSON.parse(document.body.innerText).method + ' ' + JSON.parse(document.body.innerText).actor",
+        "equals": "POST true"
+      }
+    }
+  ]
+}

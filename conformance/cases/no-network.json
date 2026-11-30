@@ -1,0 +1,26 @@
+{
+  "id": "no-network",
+  "title": "An app has no network of its own, egress declared or not",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/network",
+      "says": "even the runtime's own address is out of reach",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "no network"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/network",
+      "says": "an app that declares egress gets EGRESS, not fetch",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "no network"
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "id": "streams-bounded-writer",
+  "title": "A job holding all but headroomMb of its memory limit publishes a set of almost 16 MiB through a writer",
+  "requires": [
+    "memory-limit/1",
+    "streams-bounded/1"
+  ],
+  "steps": [
+    {
+      "app": "probe-memory",
+      "as": "alice",
+      "path": "/bounded/arm?memoryMb={param:memoryMb}&headroomMb={param:headroomMb}",
+      "says": "the next run of the job holds memoryMb - headroomMb MiB of ballast, then publishes 15 pages of 1,000 records of about 1 KiB through a writer",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "action": "runSchedule",
+      "app": "probe-memory",
+      "says": "the job runs"
+    },
+    {
+      "app": "probe-memory",
+      "as": "alice",
+      "path": "/bounded/seen",
+      "retrySeconds": 45,
+      "says": "its writer commits all 15,000 records, in the headroom left: the set never had to be held whole",
+      "expect": {
+        "status": 200,
+        "json": {
+          "result": {
+            "replaced": true,
+            "count": 15000
+          },
+          "error": null
+        }
+      }
+    }
+  ]
+}

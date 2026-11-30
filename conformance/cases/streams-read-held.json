@@ -1,0 +1,34 @@
+{
+  "id": "streams-read-held",
+  "title": "readHeld gives a held set's records a page at a time, as read gives the current set's, and nothing when nothing is held",
+  "steps": [
+    { "app": "probe-egress", "as": "alice", "path": "/streams/drafts",
+      "says": "a current set of five",
+      "expect": { "status": 200, "json": { "replaced": true, "count": 5 } } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read-held?stream=drafts",
+      "says": "with nothing held, readHeld has no records",
+      "expect": { "status": 200, "json": { "records": [], "next": null } } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/drafts-held",
+      "says": "a pull of two is under half the five: held",
+      "expect": { "status": 200, "json": { "held": true, "count": 2, "previous": 5 } } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read-held?stream=drafts&limit=1",
+      "says": "the held set's first page, in id order",
+      "expect": { "status": 200, "json": { "records": [
+        { "$type": "example.probe.result", "version": 1, "id": "d-held-a", "value": 0 }
+      ], "next": "d-held-a" } } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read-held?stream=drafts&limit=1&after=d-held-a",
+      "says": "and its last",
+      "expect": { "status": 200, "json": { "records": [
+        { "$type": "example.probe.result", "version": 1, "id": "d-held-b", "value": 1 }
+      ], "next": null } } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read?stream=drafts&limit=10",
+      "says": "while read still gives the current five: the held set isn't current",
+      "expect": { "status": 200, "bodyIncludes": "\"id\":\"d-1\"", "bodyExcludes": "d-held" } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read-held?stream=drafts&limit=10001",
+      "says": "a limit out of bounds is refused, as by read",
+      "expect": { "status": 403, "bodyIncludes": "limit must be a whole number from 1 to 10000" } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read-held?stream=not-declared",
+      "says": "and so is a stream the manifest doesn't declare",
+      "expect": { "status": 403, "bodyIncludes": "stream not declared: not-declared" } }
+  ]
+}

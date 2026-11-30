@@ -1,0 +1,26 @@
+{
+  "id": "job-runs-apart",
+  "title": "A job runs apart from the app: it gets the run's times and its env only, and the app's requests are answered while it runs, by the same instance",
+  "steps": [
+    { "app": "probe-job", "as": "alice", "path": "/count",
+      "says": "the app's instance counts in memory",
+      "expect": { "status": 200, "json": { "count": 1 } } },
+    { "app": "probe-job", "as": "alice", "path": "/spin?n=100000000",
+      "says": "the next job runs code without awaiting for a while: about a second in V8, under the job's CPU limit in a slower engine",
+      "expect": { "status": 200 } },
+    { "action": "runSchedule", "app": "probe-job",
+      "says": "the job starts" },
+    { "app": "probe-job", "as": "alice", "path": "/job", "retrySeconds": 10,
+      "says": "it has started, with two arguments: the run's times and an env of APP, RECORDS, SCHEDULE and STATE",
+      "expect": { "status": 200, "bodyIncludes": "\"args\":2,\"info\":[\"lastSuccessAt\",\"scheduledAt\"],\"env\":[\"APP\",\"RECORDS\",\"SCHEDULE\",\"STATE\"],\"started\":true" } },
+    { "app": "probe-job", "as": "alice", "path": "/ping",
+      "says": "a request to the app is answered while the job runs code",
+      "expect": { "status": 200, "bodyIncludes": "pong", "maxSeconds": 1 } },
+    { "app": "probe-job", "as": "alice", "path": "/job", "retrySeconds": 30,
+      "says": "the job finishes",
+      "expect": { "status": 200, "bodyIncludes": "\"done\":true" } },
+    { "app": "probe-job", "as": "alice", "path": "/count",
+      "says": "and the app's instance is the one it was: the job didn't replace it",
+      "expect": { "status": 200, "json": { "count": 2 } } }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "browser-no-script-without-files",
+  "title": "In a browser, an app without files runs no script at all",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "browser": "/",
+      "says": "an inline script on its page doesn't run",
+      "expect": {
+        "status": 200,
+        "evaluate": "document.title",
+        "equals": "Probe"
+      }
+    }
+  ]
+}

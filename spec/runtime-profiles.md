@@ -1,0 +1,456 @@
+# Runtime profiles
+
+**Part of Legible Apps, a draft** (see the [app contract](app-contract.md)).
+In these pages a **host** is what runs apps and keeps an identity: a
+hostname, a key set, its signers and its records. A **runtime** is the
+software a host runs, which the conformance cases test. A **node** is the
+machine a host runs on, which can be lost and replaced (`node-loss/1`).
+
+What a runtime may promise beyond the [app contract](app-contract.md), each
+as a named profile it either claims in full or doesn't claim at all.
+
+The app contract is what an app may rely on, so every runtime has to keep
+all of it. A profile is a promise to whoever runs the host, or to the
+people whose work is on it: that one app can't take the others down, that
+what happened is logged, that a write survives a crash. An app never codes
+against a profile, and a runtime that doesn't claim one still runs every
+app.
+
+Each guarantee here names the [conformance](../conformance/README.md) cases
+that check it, as the app contract's do, and `test/contract.test.mjs`
+holds the two in step.
+
+## Claiming a profile
+
+- **A runtime claims a profile whole,** by its name and version
+  (`memory-limit/1`). There is no claiming part of one. A runtime that keeps
+  only some of a profile's guarantees doesn't claim it.
+- **Some profiles take parameters,** numbers the runtime declares when it
+  claims them (`memoryMb`). The guarantees are stated in terms of them, and
+  the cases check against the values declared, so a runtime is held to what
+  it says, not to one number for every runtime.
+- **A profile may need another,** and says so in a sentence of its section
+  ("Claimed only with `memory-limit/1`"). Claiming it without the other
+  fails the run.
+- **A conformance run reports a profile three ways:** claimed and passed,
+  claimed and failed, or *not claimed*. A case of a profile the runtime
+  doesn't claim is reported as not claimed, never as passed. A case of a
+  claimed profile that the adapter can't drive fails: claiming a profile
+  includes letting the cases check it.
+- **A profile's version rises** on any change a runtime that claims it
+  could fail: a new guarantee, a narrower one, a parameter's meaning.
+  Adding a new profile changes no other.
+
+An adapter says what its runtime claims (conformance/README.md, § An
+adapter):
+
+```js
+profiles: { "memory-limit/1": { memoryMb: 128 } }
+```
+
+## Claimed by the reference runtime
+
+| Runtime | Profiles |
+|---|---|
+| The reference runtime, on celld | `access-log/1`, with `retentionDays` 365; `releases/1`; `durability/1` (a crash is celld killed outright and started again on its state); `node-loss/1`, with `lossSeconds` 0 (celld answers a write once its bucket has it); `sealed-secrets/1` (secrets sealed by the CLI to the host's sealing key, opened on the node only by the signer, for the egress proxy's call or one token request: `docs/architecture.md` § Sealed values). Not `memory-limit/1`: celld has no memory limit per app, only for its whole process. `CELLD_V8_HEAP_LIMIT_MB` is one value for every isolate, and set to 256 under the reference runtime in development it stopped no app holding more. So not `streams-bounded/1` either, which needs `memory-limit/1`, though its writer is built for it. Not `offnode-encrypted/1`: celld puts plain SQLite pages and logs in the bucket. Through an encrypting S3 proxy (`rclone serve s3` over `crypt`) it deployed, ran and restored, but the proxy checks a conditional write and then makes a plain one, so two writers both won a new lease 13 times in 20; encryption for celld has to keep its conditional writes |
+
+## memory-limit/1
+
+One app holding too much memory is stopped, and only that app: its next
+request is served, and no other app notices.
+
+What counts is everything the app's code holds, in the app's instance or
+in a run of its job: JavaScript objects and `ArrayBuffer`s alike. The
+runtime's own memory doesn't count against the app.
+
+### Parameters
+
+| Parameter | Meaning |
+|---|---|
+| `memoryMb` | The limit, in MiB, on what one instance of an app, and one run of a job, may hold. A whole number from 1 |
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| A request that holds more than `memoryMb`, in objects or in `ArrayBuffer`s, is stopped with an error before it holds twice it, promptly, and the app's next request is served | [memory-limit-request](../conformance/cases/memory-limit-request.json) |
+| The limit is the app's: a request holding half of `memoryMb` is answered, and still is after another was stopped, which held nothing afterwards | [memory-limit-within](../conformance/cases/memory-limit-within.json) |
+| An app stopped at its limit takes no other app with it: another app answers at once, while it goes over and after | [memory-limit-others](../conformance/cases/memory-limit-others.json) |
+| A `transactionSync` stopped at the limit commits nothing | [memory-limit-transaction](../conformance/cases/memory-limit-transaction.json) |
+| A job that holds more than `memoryMb` is stopped before it holds twice it, and the app's requests are still answered | [memory-limit-job](../conformance/cases/memory-limit-job.json) |
+
+The cases hold memory quickly, one MiB at a time with every page written,
+so a runtime that notices late, or counts only the JavaScript heap, fails
+them. Holding half the limit has to be answered within a second, so that a
+stop at twice it is the memory limit and not the CPU limit.
+
+## access-log/1
+
+Who reached what on the host, kept by the host for the people whose
+data is on it: each person's requests to apps, the records they replaced or
+removed, their sign-ins, and every read of the log itself. An entry says who
+and what, never what was in it: no record's contents, no query string, no
+request body, no cookie or credential.
+
+### Parameters
+
+| Parameter | Meaning |
+|---|---|
+| `retentionDays` | How long an entry is kept at least, in days, after it was last added to. A whole number from 1 |
+
+### The export
+
+`GET /api/access-log` on the host's own hostname, for a signer. It
+answers `{ "entries": [...], "next": <seq or null> }`: entries oldest first,
+`next` the last one's `seq`, to pass as `after` for the next page. A
+runtime may give `null` for a page shorter than `limit`, or the last `seq`
+anyway; either way, a page after the last entry is empty.
+
+| Query | Meaning |
+|---|---|
+| `after` | Entries after this `seq`. A sequence number; anything else is refused with `400` |
+| `limit` | At most this many entries, 1 to 1,000. Absent, as many as the runtime chooses (at least one); over 1,000, a runtime may refuse with `400` or give 1,000 |
+| `since` | Only entries last added to within this long: a whole number and `d`, `h` or `m` (`30d`, `12h`, `15m`). Anything else is refused with `400` |
+| `kind` | Only entries of this kind. Given more than once, of any of them |
+
+Each entry has at least these fields, and may have more:
+
+| Field | Holds |
+|---|---|
+| `seq` | A whole number, larger for each new entry |
+| `kind` | `sign-in`, `sign-in-failed`, `sign-out`, `request`, `record`, `export`, `admin` or `note` |
+| `who` | The person: an object with at least their `sub`, and perhaps more of who they are (an `iss`, a `name`, a `tier`); `null` for nobody (a failed sign-in) |
+| `app` | The app's id, or `null` |
+| `method`, `path`, `status` | The request's method, its path without the query string, and the status it was answered with; `null` where there was no request of the person's (a record change is made by the app) |
+| `note` | For `record`, `replaced <type>:<key>` or `removed <type>:<key>`, the type without its version (`probe-note`); otherwise text the kind defines, or `null` |
+| `count`, `first_at`, `last_at` | How many times this entry happened, and when first and last (ISO 8601). A runtime may fold a repeated read (the same person, app, method, path and status) into one entry and count it, over a window of its own choosing; it never folds a write |
+
+An entry is in the export within five seconds of the request that made it
+being answered.
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| A request to an app is an entry: who, the app, the method, the path and the status; never the query string or the body | [access-log-requests](../conformance/cases/access-log-requests.json) |
+| A replaced or removed record is an entry: who, the app, and the record's type and key; never its contents | [access-log-records](../conformance/cases/access-log-records.json) |
+| Signing in is an entry naming the person | [access-log-sign-in](../conformance/cases/access-log-sign-in.json) |
+| A failed sign-in is an entry, naming nobody | *not yet a case* |
+| Reading the log is itself an entry, an `export` | [access-log-export-logged](../conformance/cases/access-log-export-logged.json) |
+| Only a signer reads the log through the export | [access-log-signers-only](../conformance/cases/access-log-signers-only.json) |
+| The export is as above: pages by `after` and `limit`, filters by `kind` and `since`, refuses a cursor or a duration it can't read, and each entry has the fields above | [access-log-export-form](../conformance/cases/access-log-export-form.json) |
+| An entry is kept at least `retentionDays` | *not yet a case* |
+| A failed write to the log never fails the request that made it | *not yet a case* |
+
+A failed sign-in has no case because how a person signs in is each
+runtime's own; retention, because a case can't wait a year, and a failed
+write, because a case can't make one. Each needs something from the adapter
+that no adapter has yet: a sign-in it can make fail, a clock it can move, a
+write it can make fail.
+
+The cases sign people in the way the adapter does (the reference runtime in development: dev
+sign-in), so that sign-in has to be one the runtime logs.
+
+## streams-bounded/1
+
+A job publishing a large set through a stream writer (`STREAMS.begin`, in
+the app contract) needs memory for what it holds and one append, not for the
+set: the runtime checks, stages and hashes the set outside the app's
+memory. Claimed only with `memory-limit/1`, whose limit the case works
+within.
+
+### Parameters
+
+| Parameter | Meaning |
+|---|---|
+| `headroomMb` | The memory, in MiB, a job needs beyond what it already holds to publish a set of up to 16 MiB through a writer, in appends of 1,000 records of about 1 KiB. A whole number from 1 to 15: as much as the set would show nothing |
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| A job holding all but `headroomMb` of `memoryMb` publishes a set of almost 16 MiB through a writer, 1,000 records an append, and the writer commits it whole | [streams-bounded-writer](../conformance/cases/streams-bounded-writer.json) |
+
+The probe's job fills the rest of its limit with written `ArrayBuffer`s
+first, so the case holds whatever `memoryMb` the runtime declares, and a
+runtime that held the appended records in the app's memory would be
+stopped at its limit. `replace` of the same set may be stopped: it takes
+the set whole.
+
+The Rust runtime (Wasmtime, QuickJS) measured it before the profile was
+defined: a job's peak linear memory publishing the set was 7.8 MiB through
+a writer, whatever the set's size, and 67.9 MiB through `replace`; with its
+limit at 8 to 32 MiB, `replace` of the set was stopped and the writer
+committed it.
+
+## durability/1
+
+What a runtime has answered for stays: a crash of the runtime, with no
+warning (power lost, the process killed), loses nothing it acknowledged,
+and nothing half of what it did at once. The runtime starts again on what
+it had stored, and its apps answer as before.
+
+This version is about the runtime on its own node and storage. The loss of
+the node itself, and what a restore from elsewhere gets back, is for a
+later version.
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| A write that was answered survives a crash: an app's own storage (key-value and SQL), `STATE`, a record, and a stream's set | [durability-answered-writes](../conformance/cases/durability-answered-writes.json) |
+| Writes with no `await` between them survive a crash together, or not at all | [durability-writes-together](../conformance/cases/durability-writes-together.json) |
+| A crash includes power lost: an answered write is on disk (flushed, not only handed to the operating system) before the answer | *not yet a case* |
+
+The cases need the adapter's `crash()`: the runtime stopped without warning,
+as a killed process is, and started again on what it had stored
+(conformance/README.md, § An adapter). A killed process keeps what the
+operating system was given, flushed or not, so a runtime that never flushes
+to disk passes them too: power loss has no case, and is listed as such.
+The Rust runtime found this: its registry passed with SQLite's `synchronous =
+NORMAL`, which survives a killed process but not power loss.
+
+A stop at the CPU limit is not a crash: it keeps writes made outside a
+`transactionSync` (app contract, § An app), so writes with no `await`
+between them land together across a crash, but only `transactionSync`
+makes them land together across a stop too.
+
+## sealed-secrets/1
+
+A secret given to the runtime (an egress credential's token, an OIDC
+client's secret) is kept sealed: nowhere in what the runtime stores or logs
+as itself, opened only to be used, and never handed back.
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| A credential's secret is nowhere in what the runtime keeps, as text, base64, base64url or hex, after it was set and used | [sealed-secrets-not-at-rest](../conformance/cases/sealed-secrets-not-at-rest.json) |
+| A credential's secret is nowhere in what the runtime logs, in the same forms | [sealed-secrets-not-in-logs](../conformance/cases/sealed-secrets-not-in-logs.json) |
+| Each call out is logged: its credential's name, the app, the method, the path and the status; never its query, a header or a body | [sealed-secrets-calls-logged](../conformance/cases/sealed-secrets-calls-logged.json) |
+| A secret reaches the runtime only sealed: on the machine of whoever sets it, to the host's sealing key. On the node only the signer holds that key: a process of its own, running as an operating-system user of its own, whose key file no other process's user can read. The operator keeps it off the node too, to rebuild. (A runtime run for development by one person is exempt from the separate user.) | *by review* |
+| The plain value is opened only to be used (a call, a token request), by the process that uses it, and kept only in that process's memory. A credential apps' calls use is never, plain, in a process that runs app code: a sandbox around the apps isn't enough, since an escape from it would reach every token | *by review* |
+| No answer the runtime gives carries a secret, in the same forms: an app's call, `EGRESS.settings`, and the host's own list of credentials where it has one (the app's view of a call is also the app contract's: egress-rules) | [sealed-secrets-not-in-answers](../conformance/cases/sealed-secrets-not-in-answers.json) |
+
+Each scan has a control, or it proves nothing and the case fails: an
+ordinary value an app stored must be in what the adapter's `atRest()`
+gives; the call's credential, which the profile has the runtime log, in
+what `logs()` gives; the vendor's answer in what the case's requests got
+(the runner's `scanAnswers` scans every answer of the case, its status,
+headers and body). A runtime that compresses or encrypts what it keeps as
+a whole must give the adapter its contents as they would read, not as
+bytes on disk.
+
+The other two can't be seen from outside: a runtime that claims the
+profile declares them, and a reviewer checks them where they are enforced.
+A run lists them as "by review", never as passed. The Rust runtime's review
+found its runtime doesn't keep the first (its admin API took a token in the
+clear and sealed it in the runtime, the key beside it) while passing every
+case, which is why it is a guarantee and not left to the cases.
+
+They are strict on purpose. On this repository's runtime the signer runs as
+a systemd dynamic user of its own and reads the sealing key through
+`LoadCredential=`, and the egress proxy, the only process that opens a
+credential for apps' calls, runs no app code. An OIDC client's secret is
+the exception: the signer opens it for the reference runtime's token request,
+and that runtime runs in celld beside apps' isolates, so it is covered by
+the first guarantee and the scans but not by "never in a process that runs
+app code", which is written for credentials apps' calls use.
+
+## releases/1
+
+An app installed as a release its publisher signed, and only once a signer
+of the host has approved it: who published it is checked against keys
+the host's signers pinned, and the approval is a signed record. A
+promise to whoever runs the host that nothing runs on it unless a signer
+said yes to exactly that, from that publisher.
+
+A release is a Legible Records bundle (`@legiblerecords/legible`) signed
+with the publisher's key, as the CLI's `release` packs one
+(`cli/release.mjs`): the app's bundle (the app contract's § The bundle and
+its hash) and its static files as attachments, and a `software-release`
+record naming the app (`product`), a whole-number `sequence` and the
+release's text. The runner packs the cases' releases itself, so a runtime
+needs no tooling of its own. The record also names an `sbom` attachment
+(CycloneDX, from the CLI's `build`); the reference runtime refuses a release
+without one, and checks it against OSV for the approval page. That is
+not part of `releases/1`: no conformance case depends on it.
+
+It needs no other profile, but it needs the adapter's `install`
+(conformance/README.md, § An adapter): `releases-bound` deploys over a
+released app with it, and a runtime that claims `releases/1` without it
+fails that case rather than skipping it.
+
+### Parameters
+
+None.
+
+### The surface
+
+On the host's own hostname, for a signer signed in there. Staff get
+`401` on every `/api/` request listed here, as on every admin request below the
+signer tier, and `403` on a release's page; a write from a page on any other
+origin is refused with `403`. Statuses, the JSON
+fields named here, the form's action, the outcome codes and the words a
+guarantee quotes are fixed. The pages' markup, the rest of each answer and
+the other words of a refusal are the runtime's own.
+
+| Request | Answer |
+|---|---|
+| `PUT /api/publishers/<domain>`, `{ "keys": [{ "id", "publicKey" }] }` | Pins those keys for the publisher (an Ed25519 public key, as Legible Records writes one), replacing what was pinned: `200` |
+| `POST /api/releases`, the release's zip as the body, with `content-type: application/zip` | `201` and `{ id, publisher, product, sequence }` for a new release, kept pending; the same release again, `200` and the same. A refusal is `{ errors: [...] }`, below |
+| `GET /api/releases`, `?status=pending` | The releases kept (all, or those pending), as a JSON list, each naming its `product` |
+| `GET /releases/<id>` | The release's page: `200` for a signer, `403` for staff. While the release can be approved, the page has a form whose `action` is `/releases/<id>/approve`; a signer approves by sending its `input`s, as a browser would |
+| `POST /releases/<id>/approve` | The form, URL-encoded, with the host's origin: `200` once approved and installed. Staff get `403` |
+| `GET /api/records?type=app-approval/v1` | The host's records export: `{ records: [...] }`, each an envelope with `type`, `actor`, `provenance`, `signature` and `body` |
+
+An upload is refused with:
+
+| Status | When | First of `errors` |
+|---|---|---|
+| `400` | It has no signature | `unsigned` |
+| `400` | It is signed by a key that isn't pinned, for a publisher that has keys pinned | `unknown_key` |
+| `400` | It is signed for a publisher with no keys pinned | the runtime's own |
+| `400` | It doesn't verify: an attachment changed or swapped for another, or the signature isn't one | an outcome code where there is one (`bad_bundle`, `bad_signature`), else the runtime's own |
+| `409` | It conflicts with the app as installed: the app is installed from another publisher, or the release's sequence or its app's `version` doesn't rise above what is installed | the runtime's own |
+
+An approval is refused with `409` when the release can't replace the app
+as it is installed now (it is installed already or superseded, or its
+sequence or version doesn't rise above what is installed), or when the page
+it came from was shown with another app installed than now. A refused
+approval changes nothing, with one exception: a refusal at the install,
+after the approval was signed ("approved, but not installed"), leaves the
+approval record, which says what the signer approved, not what runs. Only
+something that changes the app between the approval's checks and its
+install, such as a race with another approval, reaches it.
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| Only a signer pins a publisher's keys. A release is taken only if its bundle verifies and a key a signer pinned for its publisher signed it; an unsigned, changed or unpinned one is refused, and nothing of it is kept | [releases-signed-only](../conformance/cases/releases-signed-only.json) |
+| Nothing from a release runs or is served until a signer approves it from its page: its app's hostname is no app's until then, staff can't approve it, and neither can a page on another origin | [releases-pending-until-approved](../conformance/cases/releases-pending-until-approved.json) |
+| An approval is an `app-approval/v1` record, signed as the signer who approved, from the runtime itself (`provenance.app` `host`), whose body names the `app`, `publisher`, `sequence` and `bundleHash`. Its signature verifies against the host's key set, as the app contract's § Records says of every record | [releases-approval-record](../conformance/cases/releases-approval-record.json) |
+| A release's sequence and its app's `version` must rise above what is installed when it is uploaded; installing a release supersedes every pending release of that app with a lower sequence, and its app's `version` must still rise when it is approved; a release of an app installed from another publisher is refused | [releases-rising](../conformance/cases/releases-rising.json) |
+| An approval from a page shown while another app was installed than now is refused, and nothing changes; from the page shown again, it is approved | [releases-page-binding](../conformance/cases/releases-page-binding.json) |
+| An app installed from a release is replaced only by another approved release: a deploy over it is refused, with a message that includes `install a release` | [releases-bound](../conformance/cases/releases-bound.json) |
+
+A runtime in development may deploy over an app installed from a release
+(the reference runtime's does); the adapter's `install` is a real deploy, not that.
+
+The cases pin keys and upload as `sam`, a signer, signed in the way the
+adapter signs people in, and approve as a browser would: they read the
+page's form and send it back. Each case releases an app of its own, so they
+don't depend on one another's order.
+
+## node-loss/1
+
+What survives losing the whole node: the runtime rebuilt from its off-node
+storage, with the keys the operator keeps to rebuild, has every write it
+answered more than `lossSeconds` before the loss. A crash on a node that
+stays is `durability/1`; a runtime with nothing off the node claims that and
+not this.
+
+### Parameters
+
+| Parameter | Meaning |
+|---|---|
+| `lossSeconds` | How long before the loss a write may have been answered and still be lost with the node, in seconds. A whole number from 0: 0 when every answer waits for the write to be off the node. It is the worst case, under any load the runtime accepts, not the usual lag |
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| A write answered `lossSeconds` or more before the node is lost comes back: an app's own storage (key-value and SQL), `STATE`, a record, a stream's set; and the apps are installed and answer | [node-loss-answered-writes](../conformance/cases/node-loss-answered-writes.json) |
+| People sign in again after the loss; sessions from before it may be lost | [node-loss-answered-writes](../conformance/cases/node-loss-answered-writes.json) |
+| A record signed before the loss still verifies against the host's key set after it | *not yet a case* |
+
+The case needs the adapter's `loseNode()`: everything on the node deleted
+but its off-node storage, and the runtime started again from that, with the
+keys an operator keeps (the sealing key, and through it the record-signing
+key). The runner forgets every session afterwards. On the reference runtime in development, celld's
+`.celld/dev/runtime` (each Durable Object's database and log) is deleted and
+its local bucket, `objects.sqlite3`, kept; celld acknowledges a write only
+once the bucket has it, so `lossSeconds` is 0.
+
+`lossSeconds` bounds the worst case, but the case can only show a quiet
+one: it waits `lossSeconds` once, on an idle runtime, then loses the node.
+A runtime whose off-node copy lags a second when idle and a minute under
+load would pass while declaring two; declaring two would be untrue. A
+runtime that copies off the node behind its answers declares its lag under
+load, with room for a slow upload.
+
+Nothing is promised across stores for writes answered less than
+`lossSeconds` before the loss. A runtime that copies several databases off
+the node apart (the registry, each app's own) may bring each back from a
+different moment, so a record and the app's own row written in the same
+request may not come back together. Writes answered `lossSeconds` or more
+before the loss all come back. With `lossSeconds` 0, as on the reference runtime in development,
+every answered write is off the node before its answer, so there is no
+such window.
+
+Conformance can only lose a node it can rebuild in a test. That a real
+host comes back from its bucket and its sealing key is for each
+implementation's own rebuild drill to show.
+
+## offnode-encrypted/1
+
+What someone who can read the off-node storage learns: nothing an app
+stored, and nothing they changed is served. The copy that `node-loss/1`
+rebuilds from is encrypted before it leaves the node, with a key kept apart
+from it. Claimed only with `node-loss/1`, whose `lossSeconds` the cases
+wait for.
+
+### Parameters
+
+None.
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| Nothing an app stored is readable in the off-node copy, as text, base64, base64url or hex, and no object's name carries an app's id | [offnode-encrypted-unreadable](../conformance/cases/offnode-encrypted-unreadable.json) |
+| A copy with a byte of an object changed is never served from: reading what it held fails, or gives what was written | [offnode-encrypted-flip](../conformance/cases/offnode-encrypted-flip.json) |
+| A copy with an older object put in place of a newer is never served from as if current | [offnode-encrypted-substitute](../conformance/cases/offnode-encrypted-substitute.json) |
+| The key that opens the copy is never readable with it: it may be stored there only sealed to a key that isn't (the host's sealing key, which the operator keeps) | *by review* |
+| The cipher is authenticated, with a fresh nonce per object, or per chunk derived from it; a standard construction, named where the runtime documents its format | *by review* |
+
+The cases need the adapter's `offNode()`, giving the copy twice: `raw`, its
+objects' bytes and names as the bucket holds them, and `plain`, the same
+objects as the runtime reads them back. The value an app stored must be in
+`plain`, the control (a value of random hex, which compression keeps as it
+is), and in no form in `raw`. Then a restore through `loseNode()` must bring
+it back, so the copy scanned is the one the runtime rebuilds from. And
+`tamperOffNode(kind, app)`, on the app's own database (not the registry,
+which every request writes): `flip` changes one byte of its newest object;
+`substitute` puts an older object's bytes in place of the newest's. A
+runtime that rightly refuses such a copy may not come back at all, so the
+adapter's `recover()` gives the next case a fresh one.
+
+The tamper cases check the outcome, a changed copy never served from, not
+how it is caught. A runtime may catch it by its cipher's authentication or
+by its own checks of the files it copies (the Rust runtime, on Litestream:
+with its encryption switched off, Litestream's checksums and transaction
+order still refused both changes, and only the unreadable case failed).
+That a cipher is authenticated is by review for that reason.
+
+What may stay readable: objects' sizes, their count and when they are
+written, the shape of the tree they are named in (a database's layout of
+levels and ranges shows, though not its names), and that one name under
+one key always encrypts the same. A runtime that hides more says so; this
+version doesn't require it.
+
+Out of scope for `/1`: a rollback by deletion, the newest objects removed so
+an older, consistent copy is what remains. Nothing inside the bucket can
+show it was there; detecting it needs a record kept elsewhere (the latest
+position, held by the operator or a second store) or objects that can't be
+deleted. Authentication of a whole object, against one cut short at a chunk
+boundary or put under another name, isn't required either.
+
+## Coming next
+
+Each as its own pull request, with its cases:
+
+- **`catalogs/1`:** apps from a publisher's catalog, which the host
+  polls, and updates within what was approved. Claimed only with
+  `releases/1`.

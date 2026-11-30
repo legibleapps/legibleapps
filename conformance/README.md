@@ -1,0 +1,289 @@
+# Conformance
+
+The checks a runtime has to pass to run Legible Apps: one case for each
+guarantee in the [app contract](../spec/app-contract.md), and for each in a
+[runtime profile](../spec/runtime-profiles.md) the runtime claims. They test the
+runtime, not an app. Any runtime that implements the contract should pass
+them; the reference runtime (on celld) and the Rust one each run them on
+every change.
+
+```sh
+CONFORMANCE_ADAPTER=./my-adapter.mjs node --test --test-reporter=tap conformance/run.test.mjs
+```
+
+The output is [TAP](https://testanything.org/): one test per case, named
+`<id>: <title>`, and for a failure the step that failed and why. Each
+guarantee the contract marks *not yet a case* is reported as a TODO, so a
+run says what it doesn't cover; a case whose actions the adapter can't do is
+reported as skipped, not passed.
+
+A guarantee of a claimed profile marked `*by review*` (one no case can see
+from outside) is reported as `by review: <profile>: <guarantee>`, skipped,
+never passed.
+
+A case of a profile the runtime doesn't claim is skipped as `not claimed:
+<profile>`, and each profile has a line of its own, `profile <name>`, that
+says whether it is claimed and with which parameters. A case of a profile
+the runtime does claim always runs: if the adapter lacks what it needs, it
+fails rather than being skipped.
+
+## What's here
+
+| Path | What it is |
+|---|---|
+| `cases/<id>.json` | One case per file, named for its id |
+| `apps/probe` | A staff app with no files and a daily job: it serves a page with a form, reports what reached it, tries what the runtime must refuse, hands out and keeps its own actor token, keeps records by key, accepts WebSockets, waits on another request or a timer, runs past its CPU limit, and exercises its storage (key-value, transactions, the SQL cursor, refused SQL, `blockConcurrencyWhile` waiting on a call to the runtime) |
+| `apps/probe-files` | A staff app with static files, for the policies an app with files gets; it also tries to sign with a token it's given |
+| `apps/probe-egress` | A staff app that declares one credential and streams of two types of its own, with their schemas: `observations` and `copies`, which several cases share, and one stream for each case that needs its own (`results`, `pages`, `written`, `w-refused`, `w-later` and the rest). It publishes through `replace` and through writers |
+| `apps/probe-job` | A staff app with a daily scheduled job (its module's default export): the job keeps what it was given in `STATE` and can run code without awaiting for a while; `App` reads that back, counts in memory, and exercises `STATE` |
+| `apps/probe-memory` | A staff app with a daily job and one stream, for `memory-limit/1` and `streams-bounded/1`: it holds as much memory as a case asks, as JavaScript objects or `ArrayBuffer`s, in a request, a transaction or its job; and its job publishes a set of almost 16 MiB through a writer while holding all but `headroomMb` of its limit |
+| `apps/clash-one`, `apps/clash-two` | Installed by `feed-ids-at-deploy`, never at start: their streams would share a feed stream id |
+| `apps/probe-app-scheduled`, `apps/probe-no-job` | Installed by `scheduled-is-a-job`, never at start: one has `App.scheduled()`, the other a schedule and no job, and a deploy refuses both |
+| `apps/probe-emits-approval`, `apps/probe-emits-trust`, `apps/probe-id-host` | Installed by `emit-reserved-types` and `reserved-app-ids`, never at start: one emits `app-approval/v2`, one `publisher-trust/v3`, the third has the id `host`, names the runtime keeps for itself, and a deploy refuses each |
+| `apps/probe-release` | Never installed at start: the `releases/1` cases pack it as a signed release, each under an id of its own (and `releases-bound` tries to deploy it over one), and it answers with its id and version, so a case sees which release runs |
+| `run.test.mjs` | The runner |
+| `profiles.mjs` | Reads the profiles, their parameters and their cases from `spec/runtime-profiles.md`, for the runner and `test/contract.test.mjs` |
+
+The probe apps use only the app contract. A runtime installs them as it
+installs any app.
+
+Cases run one at a time, in file name order, against one runtime, and some
+change it (`egress-rules` sets a credential, `feed-ids-at-deploy` installs
+an app). A case that relies on a state sets it up itself.
+
+## A case
+
+```json
+{
+  "id": "sign-only-on-non-get",
+  "title": "A record is signed only in a request other than GET or HEAD",
+  "steps": [
+    { "app": "probe", "as": "sam", "path": "/emit?type=probe-note/v1",
+      "says": "so an emit in a GET is refused",
+      "expect": { "status": 403, "bodyIncludes": "no actor token" } }
+  ]
+}
+```
+
+A case of a runtime profile says so, and may use the parameters the runtime
+declared for it:
+
+```json
+{ "id": "memory-limit-within", "requires": ["memory-limit/1"], "steps": [
+  { "app": "probe-memory", "as": "alice", "path": "/hold?mb={param:memoryMb}&times=0.5", "expect": { "status": 200 } }
+] }
+```
+
+A case under the app contract requires nothing; a profile's cases require
+it. `test/contract.test.mjs` checks both, and that each `{param:<name>}`
+is a parameter of a profile the case requires.
+
+Steps run in order. Most are one request:
+
+| Field | Meaning |
+|---|---|
+| `app` | The app's id, whose hostname the request goes to. Absent: the host's own hostname |
+| `as` | Who makes it, signed in: `alice` (staff) or `sam` (signer). Absent: nobody |
+| `sessionAt` | Use the person's session at this other app instead (to show it isn't accepted) |
+| `method` | Default `GET` |
+| `path` | Path and query |
+| `headers` | Extra request headers. In a value, `{app}` is the app's origin, `{host}` the host's, `{app:<id>}` another app's, `{param:<name>}` a parameter the runtime declared for a profile the case requires, and `{publicKey:<publisher>/<id>}` the public key of the runner's publisher key of that name (in `path` and `body` too) |
+| `body` | A request body, sent as `text/plain` unless `headers` says otherwise |
+| `release` | The body is a signed release the runner packs (below), sent as `application/zip` |
+| `says` | What the step shows, for the report |
+| `expect` | What must be true of the response, below |
+| `saveBodyAs` | Save the response body under a name; `{var:<name>}` in a later step's `path`, `headers` or `body` is that body |
+| `saveJson` | `{ "<name>": "<key>" }`: save a top-level key of a JSON body, as text, under a name, used as `{var:<name>}` is |
+| `saveForm` | `{ "<name>": "<path>" }`: from an HTML body, the form whose `action` is that path, as a browser would send it: each `input`'s `name` and `value`, URL-encoded, saved under a name. Nothing else of the page's markup is read |
+| `retrySeconds` | Try again until `expect` holds or this many seconds pass, for what a runtime does in the background |
+| `delayMs` | Wait this long before sending |
+| `delaySeconds` | Wait this many seconds first, on any step; may be a declared parameter (`"{param:lossSeconds}"`) |
+| `background` | Send it and go on to the next step at once, under this name; its `expect` is checked at the step `{ "await": "<name>" }`, which every case with a `background` step has |
+| `mayFail` | A request a crash may cut off: no answer at all passes (signing in included); an answer is checked against `expect`. On an action, the action's failure passes, for one the runtime may refuse to come back from |
+
+`expect` may hold any of:
+
+| Field | Passes when |
+|---|---|
+| `status` | the status is exactly this |
+| `statusAtLeast` | the status is at least this |
+| `headers` | each named header has exactly this value (placeholders as above) |
+| `headersAbsent` | none of these headers is present |
+| `headerStartsWith` | each named header starts with this |
+| `bodyIncludes`, `bodyExcludes` | the body does, or doesn't, contain this text |
+| `minSeconds` | the answer took at least this long (for a call that has to wait) |
+| `maxSeconds` | the answer took at most this long (for a limit that must stop something in time) |
+| `json` | the body is JSON, and each top-level key named has this value |
+| `jsonAbsent` | the body is JSON, and has none of these top-level keys |
+| `either` | a list of expects: any one of them holds, as a whole |
+| `entries` | the body is an access-log page (`access-log/1`), and for each object listed, some entry has everything it names: each key, recursively, and text equal to a value's text (`{var:<name>}` filled) |
+| `entriesAbsent` | no entry has everything one of these names |
+| `entriesHave` | every entry has each of these keys |
+| `entriesCount` | the page has exactly this many entries |
+| `records` | the body is the host's records export (`{ records: [...] }`, `releases/1`), and for each object listed, some record has everything it names, as `entries` |
+| `recordsVerified` | `true`: every record on that page has an Ed25519 `signature` that verifies, over the record without `signature` and `seq` in the contract's canonical form (§ Records), with its `keyId`'s key in the host's key set at `/.well-known/legible-records/keys.json` |
+
+Messages a runtime gives (such as `record type not granted`) are part of
+the contract where a case checks them; the contract says which.
+
+A step with `browser` opens a page in a real browser (Chromium, through
+Playwright), for what only a browser shows: which script a page actually
+runs, whatever headers it was sent.
+
+| Field | Meaning |
+|---|---|
+| `browser` | The path to open, at `app`'s hostname |
+| `as` | Who opens it: the browser signs in at the host first (the adapter's `browserSignIn`), then goes through the runtime's own exchange with the app |
+| `click` | *Optional.* A CSS selector to press once the page has loaded, as a person would (a form's button); the rest of the step reads the page it leads to |
+| `waitMs` | How long to let the page run after it loads (default 300) |
+| `expect.status` | The page's status |
+| `expect.evaluate`, `expect.equals` | A JavaScript expression evaluated in the page, and the value it must equal |
+
+Without Playwright installed, a case with a browser step is skipped, and
+says so.
+
+A step with `action` asks the runtime to do something a person or a clock
+would, rather than answering a request:
+
+| `action` | Fields | Does |
+|---|---|---|
+| `runSchedule` | `app` | Runs the app's job now, as its schedule would |
+| `setCredential` | `credential`: `{ name, host, auth, allow, rate, apps }` (below) | A signer sets an egress credential with these rules. Its secret is the runner's, and the runner's mock vendor checks it |
+| `install` | `appDir`, `id`, `version`, `expect: { installed, messageIncludes }` | Deploys `apps/<appDir>`, as a signer's real deploy would, and checks whether it was refused and why |
+| `crash` | | The runtime stops without warning, as a killed process does, and starts again on what it had stored (`durability/1`) |
+| `scanOffNode` | `find`, `absent` | The off-node copy (the adapter's `offNode()`): each of `find` is in it as the runtime reads it back (`plain`, the control), and none of `absent` is in its bytes or its objects' names (`raw`), as text, base64, base64url or hex (`offnode-encrypted/1`) |
+| `tamperOffNode` | `kind`, `app` | Someone with the bucket changes the off-node copy of `app`'s own database: `flip` one byte of its newest object, or `substitute` an older object's bytes for the newest's (`offnode-encrypted/1`). After the case, pass or fail, the runner calls the adapter's `recover()` |
+| `loseNode` | | The node is lost: everything on it but the runtime's off-node storage, and the runtime is rebuilt from that (`node-loss/1`). The runner forgets every session, so later steps sign in again |
+| `scanAtRest`, `scanLogs`, `scanAnswers` | `find`, `absent` | What the runtime keeps (the adapter's `atRest()`), what it logged (`logs()`), or every answer the case's requests have got so far (status, headers and body; no adapter member) holds each of `find`, a control that shows the scan sees it, and none of `absent` as text, base64, base64url or hex. `{secret}` is the token the cases' bearer credentials carry, `{clientSecret}` the OAuth client secret (`sealed-secrets/1`) |
+
+`setCredential`'s fields, as a case writes them:
+
+| Field | Form | Example |
+|---|---|---|
+| `name` | the credential's name | `"probe-vendor"` |
+| `host` | a DNS name with a dot | `"vendor.test"` |
+| `auth` | the kind (contract § Calling out): `"bearer"`, `"oauth-client-credentials"` or `"github-app"`. The runner gives the secrets, which its mock vendor checks | `"bearer"` |
+| `tokenPath` | for `oauth-client-credentials`: where the token is minted, on `host` | `"/oauth/token"` |
+| `clientSecret` | for `oauth-client-credentials`, only to replace the runner's: a secret the vendor refuses | `"not-the-vendors-secret"` |
+| `allow` | a list of `"METHOD /path"`, each one rule | `["GET /allowed"]` |
+| `rate` | `"<n>/minute"` or `"<n>/hour"` | `"6/minute"` |
+| `apps` | the app ids the credential names | `["probe-egress"]` |
+
+An adapter turns these into its runtime's own credential, sealed as a signer
+would seal it. Besides the case's fields, `setCredential` gets the runner's
+secrets: `token` (for `bearer`), `clientId` and `clientSecret` (for
+`oauth-client-credentials`), and `appId`, `installationId` and
+`privateKey`, an RSA key in PKCS #1 PEM made for the run (for
+`github-app`). The mock vendor mints tokens at `POST /oauth/token` and
+`POST /app/installations/<id>/access_tokens`, and says in each answer
+which kind's token a call carried and which of them it was, so a case sees
+a token reused and minted again; `GET /revoke` makes it refuse every token
+it has minted.
+
+`install` may also give `id` and `version`: the app is deployed with its
+manifest's `id` and `version` set to these.
+
+A `release`, for the [`releases/1`](../spec/runtime-profiles.md#releases1)
+cases, is packed by the runner as a publisher would with the CLI's `release`
+(`cli/release.mjs`), so a runtime needs no tooling of its own:
+
+| Field | Meaning |
+|---|---|
+| `app` | The folder under `apps/`; `probe-release` if absent |
+| `id`, `version` | The manifest's `id` and `version`, set in a copy of it |
+| `sequence` | The release's sequence. Its text is `<id> <sequence>` |
+| `key` | `<publisher>/<id>`, such as `acme.example/k1`: signed with the runner's key of that name, made the first time a case names it and kept for the run. Absent: unsigned |
+| `damage` | `tamper`: one byte of the app's bundle changed after signing. `substitute`: the app's bundle replaced, after signing, by the bundle of another build of the app (its version 100 higher), whole and consistent, so only the signed manifest's hashes tell. Both through `release-damage.mjs` |
+| `bundleHashAs` | Save the app's bundle hash (the contract's § The bundle and its hash) under a name, used as `{var:<name>}` is |
+
+## An adapter
+
+An adapter is an ES module whose `start({ apps, bundles, vendor })` gets a
+runtime running with those apps installed, and returns the members below.
+
+- `apps` are the apps' folders.
+- `bundles` are the same apps already built, in the same order, as the
+  contract defines a bundle (§ The bundle and its hash): each
+  `{ dir, manifest, code, assets }`, with each static file at
+  `dir/files/<sha256>`. The runner builds them with this repository's
+  the CLI's `build`, so a runtime can install bundles and needs no build tool
+  of its own.
+- `vendor` is the origin of the runner's mock vendor: the runtime's egress
+  calls, whatever host a credential names, go there. This is for tests only.
+  A runtime checks a call against the credential's host and rules exactly
+  as it would without it, and only then sends it to `vendor` instead of
+  `https://<host>`. Nothing an app sends can choose it, and a production
+  runtime refuses it (as the egress proxy refuses `EGRESS_TEST_UPSTREAM`
+  outside tests).
+
+| Member | Does |
+|---|---|
+| `name` | The runtime's name, for the report |
+| `url(app)` | The origin of an app's hostname, or of the host's for `null` |
+| `session(person, app)` | Signs `person` (`{ sub, name, tier }`) in, and returns the `Cookie` header a browser would then send to that app (or to the host, for `null`) |
+| `request(url, { method, headers, body })` | Makes one request (`body` a string, or bytes for a release), following no redirects, with the path exactly as the URL has it (`.` and `..` segments not resolved), and returns `{ status, headers, body }`, with header names in lowercase; an accepted WebSocket handshake is `101` |
+| `runSchedule(app)` | *Optional.* Starts the app's job now. It resolves once the run has started, whether or not the run then succeeds: a case reads what the job did from the app |
+| `setCredential({ name, host, auth, token, clientId, clientSecret, tokenPath, appId, installationId, privateKey, allow, rate, apps })` | *Optional.* Sets an egress credential as a signer would, of any of the three kinds above |
+| `install(appDir, bundle)` | *Optional.* Deploys the app (its folder, and the same app built), and returns `{ installed, message }` |
+| `atRest()` | *Optional, for `sealed-secrets/1`.* Everything the runtime keeps, as `[{ name, bytes }]`: its storage's files, or their contents as they would read if the runtime compresses or encrypts them as a whole |
+| `logs()` | *Optional, for `sealed-secrets/1`.* Everything the runtime's services have logged, as text |
+| `offNode()` | *Optional, for `offnode-encrypted/1`.* The off-node copy as `{ raw, plain }`, each `[{ name, bytes }]`: `raw` its objects as the bucket holds them, names included; `plain` the same objects as the runtime reads them back |
+| `tamperOffNode(kind, app)` | *Optional, for `offnode-encrypted/1`.* Changes the off-node copy of the app's own database as someone with the bucket could: `"flip"` one byte of its newest object, `"substitute"` an older object's bytes for the newest's |
+| `recover()` | *Optional, for `offnode-encrypted/1`.* A fresh runtime after a case that tampered with its copy, which it may rightly refuse to start from: nothing stored, the apps installed as at `start`; resolves once it answers. Keys the operator keeps (the sealing key) carry over, as across a rebuild. Every later case runs on it |
+| `loseNode()` | *Optional, for `node-loss/1`.* Deletes everything the runtime kept on the node but its off-node storage, and starts it again from that, with the keys an operator keeps to rebuild; resolves once it answers again |
+| `crash()` | *Optional, for `durability/1`.* Stops the runtime without warning (no shutdown it could use to save anything) and starts it again on what it had stored; resolves once it answers again. The runner goes on using the sessions it had, so they must survive a crash |
+| `browserSignIn(person)` | *Optional, for browser steps.* A URL that, opened in a browser, signs `person` in at the host |
+| `browserLaunchOptions` | *Optional.* Options for launching Chromium, such as how to reach the runtime's hostnames |
+| `profiles` | *Optional.* The [runtime profiles](../spec/runtime-profiles.md) the runtime claims, each with the parameters it declares: `{ "memory-limit/1": { memoryMb: 128 } }`. None, if absent. A claim of a profile that isn't defined, or without its parameters, fails the run |
+| `stop()` | Stops the runtime and removes what it made |
+
+A case needing an optional member the adapter lacks is skipped. A runtime
+that doesn't do something yet should leave the member out, so its cases
+are reported as skipped, rather than fake it to pass.
+
+**What an adapter decides for itself:**
+
+- **How it signs people in.** A person is only `{ sub, name, tier }`; the
+  runtime gives them an `iss` and an `email` of its own (the reference runtime in development:
+  `dev` and `<sub>@example.test`), and no case checks either. A dev sign-in
+  that a test can drive is fine, as long as it lives on the host's
+  hostname, never an app's, and the app's own sign-in exchange still runs.
+- **How it installs, sets credentials and runs a schedule.** The members
+  above are the interface; what they send to the runtime is the adapter's
+  business, and what survives a restart of a dev runtime isn't part of the
+  contract.
+- **How a browser keeps its cookies.** A dev runtime served over
+  `http://localhost` still has to mark its `__Host-` cookies `Secure`:
+  Chromium accepts a `Secure` cookie from `localhost` without TLS, and drops
+  a `__Host-` one without `Secure`, so browser steps would never be signed
+  in.
+- **How long it takes to start,** up to the runner's 180 seconds for
+  `start` (the reference runtime's adapter allows it 120). Each case has 60.
+
+The runner caches each session, and runs the cases one at a time.
+
+`releases/1` needs no member of its own: its cases use the host's own
+HTTP surface, which the profile defines, signed in as `sam`.
+
+Each runtime keeps its own adapter and names it in `CONFORMANCE_ADAPTER`:
+the runner has no default. The reference runtime's is beside it, and says
+in its own header how it starts the runtime, crashes it and loses its node.
+
+## Adding a case
+
+A guarantee in the app contract names the cases that check it, and
+`test/contract.test.mjs` fails when a case isn't named there or a name has
+no case. So: add the guarantee (or the case under an existing one), add the
+case, and probe in `apps/probe` only through the app contract. Then run it
+against the code before the change, and see it fail.
+
+## Not yet
+
+- **An actor token's expiry,** which would take five minutes, or a token
+  lifetime the adapter can shorten.
+- **A mutation check.** A runtime's authors should break each rule it
+  enforces, one at a time, and see a case fail; a rule that can be broken
+  with every case passing is a gap in the suite. A clean-room runtime's check
+  found four, each now a case or listed here: a CPU limit ten times too
+  high, `blockConcurrencyWhile` not awaited, waiting counted as CPU time, and
+  this token expiry.

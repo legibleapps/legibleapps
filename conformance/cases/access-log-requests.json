@@ -1,0 +1,21 @@
+{
+  "id": "access-log-requests",
+  "title": "A request to an app is an access-log entry, with its path but never its query string or body",
+  "requires": ["access-log/1"],
+  "steps": [
+    { "app": "probe", "as": "alice", "path": "/echo?al-query=al-secret-in-query",
+      "says": "a person reads a page of an app, with a query string",
+      "expect": { "status": 200 } },
+    { "app": "probe", "as": "alice", "method": "POST", "path": "/echo", "headers": { "origin": "{app}" }, "body": "al-secret-in-body",
+      "says": "and sends it something",
+      "expect": { "status": 200 } },
+    { "as": "sam", "path": "/api/access-log?kind=request&since=15m&limit=1000", "retrySeconds": 5,
+      "says": "a signer reads the log: an entry for each, saying who, which app, the method, the path and the status",
+      "expect": { "status": 200,
+        "entries": [
+          { "kind": "request", "who": { "sub": "alice" }, "app": "probe", "method": "GET", "path": "/echo", "status": 200 },
+          { "kind": "request", "who": { "sub": "alice" }, "app": "probe", "method": "POST", "path": "/echo", "status": 200 }
+        ],
+        "bodyExcludes": "al-secret" } }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "id": "scheduled-cannot-sign",
+  "title": "A scheduled run can't sign, with no token or with one a request left behind",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/stash-token",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "probe keeps sam's token",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "action": "runSchedule",
+      "app": "probe",
+      "says": "probe's scheduled() tries to emit, without a token and with sam's"
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/last-scheduled",
+      "retrySeconds": 20,
+      "says": "without a token, refused",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "without a token: refused: no actor token"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/last-scheduled",
+      "says": "and with the token a request left behind, refused too",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "with a saved token: refused: invalid or expired actor token"
+      }
+    }
+  ]
+}

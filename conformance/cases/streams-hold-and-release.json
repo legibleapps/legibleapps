@@ -1,0 +1,132 @@
+{
+  "id": "streams-hold-and-release",
+  "title": "A set that shrinks past minRatio is held until a signer releases it by its hash, and republishing the current set drops it",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/right",
+      "says": "two records",
+      "expect": {
+        "status": 200,
+        "json": {
+          "count": 2
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/shrink",
+      "says": "one record, under 0.75 of two: held",
+      "expect": {
+        "status": 200,
+        "json": {
+          "held": true,
+          "count": 1,
+          "previous": 2
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/status",
+      "says": "the stream still has two; the held set is shown with its hash",
+      "expect": {
+        "status": 200,
+        "json": {
+          "count": 2,
+          "held": {
+            "asOf": "2026-11-28T12:00:00Z",
+            "count": 1,
+            "sha256": "495ba1a01695c6ec1a0fe0957938c3da2fab4833fa3ec3e66887e0ec36024439"
+          }
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/right",
+      "says": "publishing the current set again: unchanged",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replaced": true,
+          "unchanged": true
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/status",
+      "says": "and the held set is dropped",
+      "expect": {
+        "status": 200,
+        "json": {
+          "count": 2,
+          "held": null
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/shrink",
+      "says": "held again",
+      "expect": {
+        "status": 200,
+        "json": {
+          "held": true,
+          "count": 1,
+          "previous": 2
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "sam",
+      "method": "POST",
+      "path": "/streams/release",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "a release naming another hash is refused",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "sam",
+      "method": "POST",
+      "path": "/streams/release-held",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "a signer releases it by its hash",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replaced": true,
+          "count": 1
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/status",
+      "says": "now it's the stream's set",
+      "expect": {
+        "status": 200,
+        "json": {
+          "count": 1,
+          "held": null
+        }
+      }
+    }
+  ]
+}

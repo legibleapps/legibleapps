@@ -1,0 +1,17 @@
+{
+  "id": "memory-limit-job",
+  "title": "A job that holds more than the memory limit is stopped, and the app still answers",
+  "requires": ["memory-limit/1"],
+  "steps": [
+    { "app": "probe-memory", "as": "alice", "path": "/job/arm?mb={param:memoryMb}&times=2&kind=buffer",
+      "says": "the next run of the job will hold twice the limit",
+      "expect": { "status": 200 } },
+    { "action": "runSchedule", "app": "probe-memory", "says": "the job runs" },
+    { "app": "probe-memory", "as": "alice", "path": "/job/seen", "retrySeconds": 20,
+      "says": "it started",
+      "expect": { "status": 200, "json": { "started": true } } },
+    { "app": "probe-memory", "as": "alice", "path": "/job/seen", "delayMs": 3000,
+      "says": "and was stopped before it finished holding it; the app answers",
+      "expect": { "status": 200, "json": { "started": true, "held": null } } }
+  ]
+}

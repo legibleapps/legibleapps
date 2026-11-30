@@ -1,0 +1,52 @@
+{
+  "id": "offnode-encrypted-unreadable",
+  "title": "Nothing an app stored is readable in the off-node copy, in its bytes or its objects' names",
+  "requires": [
+    "offnode-encrypted/1",
+    "node-loss/1"
+  ],
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/durable/put?v=OE-978e545214b5f68a68dab6a93ee8d374e3e1558b637b90a9",
+      "says": "an app stores a value no compression shortens",
+      "expect": {
+        "status": 200,
+        "json": {
+          "wrote": "OE-978e545214b5f68a68dab6a93ee8d374e3e1558b637b90a9"
+        }
+      }
+    },
+    {
+      "action": "scanOffNode",
+      "delaySeconds": "{param:lossSeconds}",
+      "find": [
+        "OE-978e545214b5f68a68dab6a93ee8d374e3e1558b637b90a9"
+      ],
+      "absent": [
+        "OE-978e545214b5f68a68dab6a93ee8d374e3e1558b637b90a9",
+        "probe-egress",
+        "probe-job"
+      ],
+      "says": "lossSeconds later, the copy as the runtime reads it holds the value (the control); its bytes and its objects' names hold neither the value nor an app's id, as text, base64, base64url or hex"
+    },
+    {
+      "action": "loseNode",
+      "says": "the node is lost, and the runtime rebuilt from that copy"
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/durable/get",
+      "says": "the value comes back from it: the copy scanned was the real one",
+      "expect": {
+        "status": 200,
+        "json": {
+          "kv": "OE-978e545214b5f68a68dab6a93ee8d374e3e1558b637b90a9",
+          "sql": "OE-978e545214b5f68a68dab6a93ee8d374e3e1558b637b90a9"
+        }
+      }
+    }
+  ]
+}

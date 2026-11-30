@@ -1,0 +1,74 @@
+{
+  "id": "streams-writer-refused",
+  "title": "An append or a commit that is refused changes nothing, and the writer is done",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write?stream=w-refused&parts=%5B%5B%5B%22wr-a%22%2C1%5D%5D%2C%5B%5B%22wr-b%22%2C%22not%20a%20number%22%5D%5D%2C%5B%5B%22wr-c%22%2C3%5D%5D%5D",
+      "says": "a record that fails its schema is refused in its append, naming it; the writer takes nothing after it, and commit publishes nothing",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "refused: stream w-refused: refused, nothing changed",
+        "json": {
+          "status": {
+            "asOf": null,
+            "count": null,
+            "held": null
+          },
+          "after": "refused"
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write?stream=w-refused&parts=%5B%5B%5B%22wr-a%22%2C1%5D%2C%5B%22wr-b%22%2C2%5D%5D%2C%5B%5B%22wr-b%22%2C3%5D%5D%5D",
+      "says": "an id appended twice, in two appends, is refused, and the stream stays as it was",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "duplicate id wr-b",
+        "json": {
+          "status": {
+            "asOf": null,
+            "count": null,
+            "held": null
+          }
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/replace?stream=w-clash&records=%5B%5B%22wr-taken%22%2C1%5D%5D",
+      "says": "another stream of the type publishes an id (w-clash, which only this case uses)",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replaced": true,
+          "count": 1
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write?stream=w-refused&parts=%5B%5B%5B%22wr-taken%22%2C1%5D%5D%5D",
+      "says": "a writer's set with that id is refused at commit, and nothing changes",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "id wr-taken is already in probe-egress/w-clash",
+        "json": {
+          "appended": [
+            "ok"
+          ],
+          "status": {
+            "asOf": null,
+            "count": null,
+            "held": null
+          }
+        }
+      }
+    }
+  ]
+}

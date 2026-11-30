@@ -1,0 +1,112 @@
+{
+  "id": "egress-rules",
+  "title": "A call out reaches only what a signer sealed with the credential, and the app never sees the secret",
+  "steps": [
+    {
+      "action": "setCredential",
+      "credential": {
+        "name": "probe-vendor",
+        "host": "vendor.test",
+        "auth": "bearer",
+        "allow": [
+          "GET /allowed"
+        ],
+        "rate": "3/hour",
+        "apps": [
+          "probe"
+        ]
+      },
+      "says": "a signer sets probe-vendor for another app"
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed",
+      "says": "a credential that doesn't name the app is refused",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: ",
+        "bodyExcludes": "x-egress-error: null"
+      }
+    },
+    {
+      "action": "setCredential",
+      "credential": {
+        "name": "probe-vendor",
+        "host": "vendor.test",
+        "auth": "bearer",
+        "allow": [
+          "GET /allowed"
+        ],
+        "rate": "3/hour",
+        "apps": [
+          "probe-egress"
+        ]
+      },
+      "says": "and then for this app: GET /allowed, 3 an hour"
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed",
+      "says": "an allowed call reaches the vendor, with the secret, which the app never sees",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200, x-egress-error: null",
+        "bodyExcludes": "conformance-vendor-token"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed",
+      "says": "the vendor saw the credential",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"authorized\":true"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/elsewhere",
+      "says": "a path the rules don't list is refused",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: ",
+        "bodyExcludes": "x-egress-error: null"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed&method=POST",
+      "says": "so is a method they don't list",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: ",
+        "bodyExcludes": "x-egress-error: null"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed",
+      "says": "the third allowed call in the hour",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed",
+      "says": "the fourth is over the rate",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 429"
+      }
+    }
+  ]
+}

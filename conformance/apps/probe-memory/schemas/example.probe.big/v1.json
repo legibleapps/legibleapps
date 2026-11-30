@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "big",
+  "type": "object",
+  "required": ["$type", "version", "id", "name"],
+  "properties": {
+    "$type": { "const": "example.probe.big" },
+    "version": { "const": 1 },
+    "id": { "type": "string" },
+    "name": { "type": "string" }
+  }
+}

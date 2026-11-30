@@ -1,0 +1,120 @@
+{
+  "id": "node-loss-answered-writes",
+  "title": "A write answered lossSeconds before the node is lost comes back with the runtime rebuilt from its off-node storage",
+  "requires": [
+    "node-loss/1"
+  ],
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/durable/put?v=nl-1",
+      "says": "an app writes a value to its key-value and SQL storage, and answers",
+      "expect": {
+        "status": 200,
+        "json": {
+          "wrote": "nl-1"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/put?key=nl-k&note=nl-note",
+      "says": "it emits a record with a key",
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "nl-k"
+        }
+      },
+      "method": "POST",
+      "headers": {
+        "origin": "{app}"
+      }
+    },
+    {
+      "app": "probe-job",
+      "as": "alice",
+      "path": "/state?op=put&key=node-loss&value=%22nl-state%22",
+      "says": "another app puts a value in STATE",
+      "expect": {
+        "status": 200,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/replace?stream=durable&records=%5B%5B%22nl-a%22%2C1%5D%2C%5B%22nl-b%22%2C2%5D%2C%5B%22nl-c%22%2C3%5D%5D",
+      "says": "and another publishes a set of three",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replaced": true,
+          "count": 3
+        }
+      }
+    },
+    {
+      "action": "loseNode",
+      "delaySeconds": "{param:lossSeconds}",
+      "says": "lossSeconds later, the node is lost: everything on it but its off-node storage, and the runtime is rebuilt from that; everyone signs in again"
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/durable/get",
+      "says": "the app is there, and its storage has the value, in both",
+      "expect": {
+        "status": 200,
+        "json": {
+          "kv": "nl-1",
+          "sql": "nl-1"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=probe-note/v1&key=nl-k",
+      "says": "the record is there",
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "nl-k",
+          "body": {
+            "note": "nl-note"
+          }
+        }
+      }
+    },
+    {
+      "app": "probe-job",
+      "as": "alice",
+      "path": "/state?op=get&key=node-loss",
+      "says": "so is the value in STATE",
+      "expect": {
+        "status": 200,
+        "json": {
+          "ok": true,
+          "value": "nl-state"
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/status?stream=durable",
+      "says": "and the set",
+      "expect": {
+        "status": 200,
+        "json": {
+          "count": 3
+        }
+      }
+    }
+  ]
+}

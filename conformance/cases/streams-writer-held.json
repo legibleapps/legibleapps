@@ -1,0 +1,52 @@
+{
+  "id": "streams-writer-held",
+  "title": "A writer's set that shrinks past minRatio is held, as replace's would be",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/replace?stream=w-held&records=%5B%5B%22wh-a%22%2C1%5D%2C%5B%22wh-b%22%2C2%5D%2C%5B%22wh-c%22%2C3%5D%2C%5B%22wh-d%22%2C4%5D%5D",
+      "says": "a set of four",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replaced": true,
+          "count": 4
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write?stream=w-held&minRatio=0.5&parts=%5B%5B%5B%22wh-a%22%2C1%5D%5D%5D",
+      "says": "a writer's set of one, with minRatio 0.5, is held, not published",
+      "expect": {
+        "status": 200,
+        "json": {
+          "result": {
+            "held": true,
+            "count": 1,
+            "previous": 4
+          }
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/status?stream=w-held",
+      "says": "the current set is still the four; the one is held",
+      "expect": {
+        "status": 200,
+        "json": {
+          "count": 4,
+          "held": {
+            "asOf": "2026-11-28T12:00:00Z",
+            "count": 1,
+            "sha256": "f5ac2f22b933544e7279a201613da1cee35bf2c32a1ac344ba56eeaecca1c2a0"
+          }
+        }
+      }
+    }
+  ]
+}

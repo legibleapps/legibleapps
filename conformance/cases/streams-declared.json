@@ -1,0 +1,16 @@
+{
+  "id": "streams-declared",
+  "title": "An app publishes only the streams its manifest declares",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/undeclared",
+      "says": "an undeclared stream is refused",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "stream not declared: not-declared"
+      }
+    }
+  ]
+}

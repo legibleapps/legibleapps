@@ -1,0 +1,14 @@
+{
+  "id": "access-log-export-logged",
+  "title": "Reading the access log is itself an entry",
+  "requires": ["access-log/1"],
+  "steps": [
+    { "as": "sam", "path": "/api/access-log?limit=1",
+      "says": "a signer reads the log",
+      "expect": { "status": 200 } },
+    { "as": "sam", "path": "/api/access-log?kind=export&since=15m&limit=1000", "retrySeconds": 5,
+      "says": "and the read is an entry: an export, by them, of the log",
+      "expect": { "status": 200,
+        "entries": [ { "kind": "export", "who": { "sub": "sam" }, "method": "GET", "path": "/api/access-log" } ] } }
+  ]
+}

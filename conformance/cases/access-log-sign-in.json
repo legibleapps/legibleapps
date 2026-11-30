@@ -1,0 +1,14 @@
+{
+  "id": "access-log-sign-in",
+  "title": "Signing in is an access-log entry",
+  "requires": ["access-log/1"],
+  "steps": [
+    { "app": "probe", "as": "alice", "path": "/echo",
+      "says": "a person has signed in",
+      "expect": { "status": 200 } },
+    { "as": "sam", "path": "/api/access-log?kind=sign-in&limit=1000", "retrySeconds": 5,
+      "says": "an entry says so for each person signed in, the signer reading the log included",
+      "expect": { "status": 200,
+        "entries": [ { "kind": "sign-in", "who": { "sub": "alice" } }, { "kind": "sign-in", "who": { "sub": "sam" } } ] } }
+  ]
+}

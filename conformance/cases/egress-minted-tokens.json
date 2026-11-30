@@ -1,0 +1,166 @@
+{
+  "id": "egress-minted-tokens",
+  "title": "A credential that mints its token (OAuth client credentials, a GitHub App) has the proxy mint it, reuse it and mint it again, keeps the address it mints at to itself, and the app never sees the token",
+  "steps": [
+    {
+      "action": "setCredential",
+      "credential": {
+        "name": "probe-oauth",
+        "host": "vendor.test",
+        "auth": "oauth-client-credentials",
+        "tokenPath": "/oauth/token",
+        "allow": [
+          "GET /allowed",
+          "GET /revoke",
+          "GET /oauth/token"
+        ],
+        "rate": "30/minute",
+        "apps": [
+          "probe-egress"
+        ]
+      },
+      "says": "a signer sets an OAuth client credential: the runner's client id and secret, its token at /oauth/token on the credential's host; its rules also allow GET /oauth/token, the address it mints at"
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?credential=probe-oauth&path=/allowed",
+      "says": "the first call: the proxy mints a token with the client credentials, and calls with it",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200, x-egress-error: null, body: {\"vendor\":true,\"method\":\"GET\",\"path\":\"/allowed\",\"authorized\":true,\"via\":\"oauth\",\"mint\":1}"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?credential=probe-oauth&path=/allowed",
+      "says": "the next call reuses that token: no second mint",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"authorized\":true,\"via\":\"oauth\",\"mint\":1}"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?credential=probe-oauth&path=/oauth/token",
+      "says": "the address the proxy mints at is refused, though a rule allows it: the vendor never sees the call",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: ",
+        "bodyExcludes": "\"vendor\":true"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?credential=probe-oauth&path=/revoke",
+      "says": "the vendor stops taking every token it minted",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200, x-egress-error: null"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?credential=probe-oauth&path=/allowed",
+      "says": "the vendor answers the old token 401: the proxy mints again and makes the call again, once",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200, x-egress-error: null, body: {\"vendor\":true,\"method\":\"GET\",\"path\":\"/allowed\",\"authorized\":true,\"via\":\"oauth\",\"mint\":2}"
+      }
+    },
+    {
+      "action": "setCredential",
+      "credential": {
+        "name": "probe-oauth",
+        "host": "vendor.test",
+        "auth": "oauth-client-credentials",
+        "tokenPath": "/oauth/token",
+        "allow": [
+          "GET /allowed",
+          "GET /revoke"
+        ],
+        "rate": "30/minute",
+        "apps": [
+          "probe-egress"
+        ],
+        "clientSecret": "not-the-vendors-secret"
+      },
+      "says": "set again with a client secret the vendor refuses"
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?credential=probe-oauth&path=/allowed",
+      "says": "a mint the vendor refuses is the proxy's 502, and the vendor's answer to it isn't passed on",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 502, x-egress-error: ",
+        "bodyExcludes": "token-endpoint-refusal"
+      }
+    },
+    {
+      "action": "setCredential",
+      "credential": {
+        "name": "probe-github",
+        "host": "vendor.test",
+        "auth": "github-app",
+        "allow": [
+          "GET /allowed",
+          "GET /app/installations/{id}/access_tokens"
+        ],
+        "rate": "30/minute",
+        "apps": [
+          "probe-egress"
+        ]
+      },
+      "says": "a signer sets a GitHub App: the runner's app id, installation id and private key; its rules also allow GET /app/installations/{id}/access_tokens"
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?credential=probe-github&path=/allowed",
+      "says": "the proxy signs a JWT with the app's key, trades it for an installation token, and calls with that",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200, x-egress-error: null, body: {\"vendor\":true,\"method\":\"GET\",\"path\":\"/allowed\",\"authorized\":true,\"via\":\"github-app\",\"mint\":1}"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?credential=probe-github&path=/app/installations/77/access_tokens",
+      "says": "and a GitHub App's, the same",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: ",
+        "bodyExcludes": "\"vendor\":true"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?credential=probe-github&path=/allowed",
+      "says": "and reuses it",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"authorized\":true,\"via\":\"github-app\",\"mint\":1}"
+      }
+    },
+    {
+      "action": "scanAnswers",
+      "find": [
+        "\"via\":\"oauth\""
+      ],
+      "absent": [
+        "{clientSecret}",
+        "minted-oauth-",
+        "minted-github-app-"
+      ],
+      "says": "no answer of the case holds the client secret or a minted token, in any form"
+    }
+  ]
+}

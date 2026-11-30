@@ -1,0 +1,82 @@
+{
+  "id": "records-list-options",
+  "title": "list's options are whole numbers and a string, and limit bounds what comes back",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/put?key=list-options&note=one",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "a record to list",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/put?key=list-options-two&note=two",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "and another",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/read?type=probe-note/v1&options=%7B%22limit%22%3A1%7D",
+      "says": "limit is how many at most",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "read 1"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/read?type=probe-note/v1&options=%7B%22after%22%3A-1%7D",
+      "says": "a negative after is refused",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "after must be a whole number"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/read?type=probe-note/v1&options=%7B%22after%22%3A%223%22%7D",
+      "says": "an after that isn't a number is refused",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "after must be a whole number"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/read?type=probe-note/v1&options=%7B%22limit%22%3A0%7D",
+      "says": "a limit of 0 is refused",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "limit must be a whole number"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/read?type=probe-note/v1&options=%7B%22actorSub%22%3A5%7D",
+      "says": "an actorSub that isn't a string is refused",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "actorSub must be a string"
+      }
+    }
+  ]
+}

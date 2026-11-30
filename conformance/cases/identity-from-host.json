@@ -1,0 +1,24 @@
+{
+  "id": "identity-from-host",
+  "title": "Identity comes from the host, never from the browser",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/echo",
+      "headers": {
+        "legible-user": "{\"sub\":\"alice\",\"tier\":\"signer\",\"name\":\"x\"}",
+        "legible-planted": "yes"
+      },
+      "says": "headers a browser sends under legible- never reach the app",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"tier\":\"staff\"",
+        "bodyExcludes": "\"tier\":\"signer\"",
+        "json": {
+          "planted": null
+        }
+      }
+    }
+  ]
+}

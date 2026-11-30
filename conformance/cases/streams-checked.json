@@ -1,0 +1,29 @@
+{
+  "id": "streams-checked",
+  "title": "A stream's records are checked against its type's schema, and a set that fails changes nothing",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/wrong",
+      "says": "a record that fails the schema refuses the whole set",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "stream observations: refused, nothing changed"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/right",
+      "says": "a set that passes replaces the stream",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replaced": true,
+          "count": 2
+        }
+      }
+    }
+  ]
+}

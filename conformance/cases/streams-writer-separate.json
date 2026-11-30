@@ -1,0 +1,22 @@
+{
+  "id": "streams-writer-separate",
+  "title": "Writers are separate: one never committed publishes nothing, and each commit replaces the set whole",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write-separate",
+      "says": "of three writers on one stream, one is never committed; the two others commit in turn, and the set is the last one's alone",
+      "expect": {
+        "status": 200,
+        "json": {
+          "first": 3,
+          "second": 1,
+          "ids": [
+            "ws-second"
+          ]
+        }
+      }
+    }
+  ]
+}

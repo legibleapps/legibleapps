@@ -1,0 +1,28 @@
+{
+  "id": "access-log-export-form",
+  "title": "The access log's export pages by a cursor, and filters by kind and time",
+  "requires": ["access-log/1"],
+  "steps": [
+    { "as": "sam", "path": "/api/access-log?limit=1",
+      "says": "a page of one entry, the oldest, with the cursor for the next",
+      "saveJson": { "cursor": "next" },
+      "expect": { "status": 200, "entriesCount": 1,
+        "entriesHave": ["seq", "kind", "who", "app", "method", "path", "status", "note", "count", "first_at", "last_at"] } },
+    { "as": "sam", "path": "/api/access-log?after={var:cursor}&limit=1",
+      "says": "after the cursor, the next entry, not the same one",
+      "expect": { "status": 200, "entriesCount": 1, "entriesAbsent": [ { "seq": "{var:cursor}" } ] } },
+    { "as": "sam", "path": "/api/access-log?kind=export&kind=sign-in&since=1d&limit=1000",
+      "says": "kind, given twice, keeps entries of either kind; since keeps recent ones",
+      "expect": { "status": 200, "entries": [ { "kind": "export" }, { "kind": "sign-in" } ],
+        "entriesAbsent": [ { "kind": "request" }, { "kind": "record" } ] } },
+    { "as": "sam", "path": "/api/access-log?since=0m",
+      "says": "since=0m keeps nothing: no entry was last added to within no time",
+      "expect": { "status": 200, "entriesCount": 0 } },
+    { "as": "sam", "path": "/api/access-log?since=forever",
+      "says": "a since that isn't a duration is refused",
+      "expect": { "status": 400 } },
+    { "as": "sam", "path": "/api/access-log?after=-1",
+      "says": "so is a cursor that isn't a sequence number",
+      "expect": { "status": 400 } }
+  ]
+}

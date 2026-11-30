@@ -1,0 +1,9 @@
+{
+  "id": "reserved-app-ids",
+  "title": "A deploy refuses the app id host, the runtime's own",
+  "steps": [
+    { "action": "install", "appDir": "probe-id-host",
+      "says": "an app with the id host is refused, saying why",
+      "expect": { "installed": false, "messageIncludes": "id host is taken" } }
+  ]
+}

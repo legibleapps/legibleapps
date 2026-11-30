@@ -1,0 +1,46 @@
+{
+  "id": "actor-token-bound-to-app",
+  "title": "An actor token signs only for the app it was given to",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/lend-token",
+      "headers": { "origin": "{app}" },
+      "background": "lending",
+      "says": "probe's request for alice holds its token, still being answered",
+      "expect": { "status": 200, "bodyIncludes": "returned" }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/lent-token",
+      "delayMs": 200,
+      "says": "the token, handed out while its request is still open",
+      "saveBodyAs": "token",
+      "expect": { "status": 200 }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "method": "POST",
+      "path": "/api/emit-with",
+      "headers": { "origin": "{app}" },
+      "body": "{var:token}",
+      "says": "another app can't sign with it, even for the same person and while it is live",
+      "expect": { "status": 403, "bodyIncludes": "invalid or expired actor token" }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/gate/open",
+      "says": "probe's request is let go",
+      "expect": { "status": 200, "json": { "waiting": true } }
+    },
+    {
+      "await": "lending",
+      "says": "and answered"
+    }
+  ]
+}

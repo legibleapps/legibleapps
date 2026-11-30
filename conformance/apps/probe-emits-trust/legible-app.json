@@ -1,0 +1,8 @@
+{
+  "id": "probe-emits-trust",
+  "title": "Conformance: emits the runtime's publisher-trust type",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "records": { "emit": [{ "type": "publisher-trust/v3", "tier": "signer" }], "read": [] }
+}

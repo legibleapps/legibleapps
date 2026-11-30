@@ -1,0 +1,12 @@
+{
+  "id": "scheduled-is-a-job",
+  "title": "A scheduled run is a job: a deploy refuses App.scheduled(), and a schedule with no job",
+  "steps": [
+    { "action": "install", "appDir": "probe-app-scheduled",
+      "says": "a module with App.scheduled() is refused, saying why",
+      "expect": { "installed": false, "messageIncludes": "a scheduled run is the module's default export's scheduled(), not App.scheduled()" } },
+    { "action": "install", "appDir": "probe-no-job",
+      "says": "and so is a schedule with no default export with scheduled() to run",
+      "expect": { "installed": false, "messageIncludes": "a schedule needs a default export with scheduled()" } }
+  ]
+}

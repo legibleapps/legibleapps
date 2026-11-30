@@ -1,0 +1,16 @@
+{
+  "id": "app-owns-its-hostname",
+  "title": "Everything under an app's hostname is the app's, the host's API included",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/api/apps",
+      "says": "/api/ there reaches the app, not the admin API",
+      "expect": {
+        "status": 404,
+        "bodyIncludes": "nothing at GET /api/apps"
+      }
+    }
+  ]
+}

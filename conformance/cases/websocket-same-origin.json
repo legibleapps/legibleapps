@@ -1,0 +1,69 @@
+{
+  "id": "websocket-same-origin",
+  "title": "A WebSocket to an app opens only from that app's own pages",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/ws",
+      "headers": {
+        "connection": "Upgrade",
+        "upgrade": "websocket",
+        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+        "sec-websocket-version": "13",
+        "origin": "https://evil.example"
+      },
+      "says": "not from another site",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/ws",
+      "headers": {
+        "connection": "Upgrade",
+        "upgrade": "websocket",
+        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+        "sec-websocket-version": "13",
+        "origin": "{host}"
+      },
+      "says": "not from the host's own pages",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/ws",
+      "headers": {
+        "connection": "Upgrade",
+        "upgrade": "websocket",
+        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+        "sec-websocket-version": "13",
+        "origin": "{app}"
+      },
+      "says": "from its own",
+      "expect": {
+        "status": 101
+      }
+    },
+    {
+      "app": "probe",
+      "path": "/ws",
+      "headers": {
+        "connection": "Upgrade",
+        "upgrade": "websocket",
+        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+        "sec-websocket-version": "13",
+        "origin": "{app}"
+      },
+      "says": "from the app's own pages with nobody signed in: a handshake is a GET, so it is sent to sign in",
+      "expect": {
+        "status": 302
+      }
+    }
+  ]
+}

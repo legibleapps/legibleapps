@@ -1,0 +1,20 @@
+{
+  "name": "@legibleapps/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Helpers an app may use: html, markdown. Bundled into each app that imports it by outpost build.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "html.js",
+    "markdown.js",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "marked": "^15.0.0"
+  }
+}

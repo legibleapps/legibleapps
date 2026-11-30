@@ -1,0 +1,20 @@
+{
+  "id": "emit-declared-types",
+  "title": "An app emits only the record types its manifest declares",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/emit?type=policy-version/v1",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "an undeclared type is refused, even for a signer",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "record type not granted"
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "memory-limit-others",
+  "title": "An app stopped at its memory limit takes no other app with it",
+  "requires": ["memory-limit/1"],
+  "steps": [
+    { "app": "probe-memory", "as": "alice", "path": "/hold?mb={param:memoryMb}&times=2&kind=buffer",
+      "background": "over",
+      "says": "one app goes over its limit",
+      "expect": { "statusAtLeast": 500 } },
+    { "app": "probe", "as": "alice", "path": "/echo", "delayMs": 50,
+      "says": "another app answers meanwhile, at once",
+      "expect": { "status": 200, "maxSeconds": 2 } },
+    { "await": "over" },
+    { "app": "probe", "as": "alice", "path": "/echo",
+      "says": "and after it, at once",
+      "expect": { "status": 200, "maxSeconds": 2 } }
+  ]
+}

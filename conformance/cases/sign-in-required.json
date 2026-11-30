@@ -1,0 +1,29 @@
+{
+  "id": "sign-in-required",
+  "title": "Nobody reaches an app without signing in",
+  "steps": [
+    {
+      "app": "probe",
+      "path": "/echo",
+      "says": "a page load is sent to sign in at the host (where on it is the runtime's own)",
+      "expect": {
+        "status": 302,
+        "headerStartsWith": {
+          "location": "{host}/"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "method": "POST",
+      "path": "/echo",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "anything else is refused",
+      "expect": {
+        "status": 401
+      }
+    }
+  ]
+}

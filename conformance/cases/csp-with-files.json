@@ -1,0 +1,31 @@
+{
+  "id": "csp-with-files",
+  "title": "An app with files runs only its own files and loads nothing from elsewhere",
+  "steps": [
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/",
+      "says": "on a file",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "content-security-policy": "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "x-content-type-options": "nosniff"
+        }
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/api/hello",
+      "says": "and on the app's own responses",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "content-security-policy": "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        }
+      }
+    }
+  ]
+}
