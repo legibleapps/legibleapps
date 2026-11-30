@@ -1,0 +1,9 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Script sources</title>
+<!-- Each source that runs adds its name to window.ran. Only the first should. -->
+<script src="/own.js"></script>
+<script>(window.ran = window.ran || []).push("inline");</script>
+<script src="/api/plain"></script>
+<script src="/api/script"></script>
+<script type="module" src="/api/script"></script>

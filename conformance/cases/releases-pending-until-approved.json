@@ -1,0 +1,17 @@
+{
+  "id": "releases-pending-until-approved",
+  "title": "Nothing from a release runs or is served until a signer approves it on its page",
+  "requires": ["releases/1"],
+  "steps": [
+    {"method": "PUT", "as": "sam", "path": "/api/publishers/acme.example", "headers": {"origin": "{host}", "content-type": "application/json"}, "body": "{\"keys\":[{\"id\":\"k1\",\"publicKey\":\"{publicKey:acme.example/k1}\"}]}", "says": "sam pins acme.example's key k1", "expect": {"status": 200}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-pending", "sequence": 1, "key": "acme.example/k1"}, "says": "a release is taken", "expect": {"status": 201}, "saveJson": {"r": "id"}},
+    {"app": "rel-pending", "path": "/", "says": "its app isn't served: the hostname is no app's", "expect": {"status": 404}},
+    {"as": "alice", "path": "/releases/{var:r}", "says": "staff can't see the release's page", "expect": {"status": 403}},
+    {"as": "sam", "path": "/releases/{var:r}", "says": "a signer can, with a form that approves it", "expect": {"status": 200}, "saveForm": {"f": "/releases/{var:r}/approve"}},
+    {"method": "POST", "as": "alice", "path": "/releases/{var:r}/approve", "headers": {"origin": "{host}", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:f}", "says": "staff can't approve it", "expect": {"status": 403}},
+    {"method": "POST", "as": "sam", "path": "/releases/{var:r}/approve", "headers": {"origin": "http://evil.example", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:f}", "says": "nor can a signer from a page on another origin", "expect": {"status": 403}},
+    {"app": "rel-pending", "path": "/", "says": "so the app still isn't served", "expect": {"status": 404}},
+    {"method": "POST", "as": "sam", "path": "/releases/{var:r}/approve", "headers": {"origin": "{host}", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:f}", "says": "sam approves it from its page", "expect": {"status": 200}},
+    {"app": "rel-pending", "as": "alice", "path": "/", "says": "now the app is served, and runs", "expect": {"status": 200, "bodyIncludes": "rel-pending v1"}}
+  ]
+}

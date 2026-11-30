@@ -1,0 +1,25 @@
+{
+  "id": "releases-rising",
+  "title": "A release's sequence and its app's version must rise, at upload and at approval, and an app installed from one publisher takes no other's release",
+  "requires": ["releases/1"],
+  "steps": [
+    {"method": "PUT", "as": "sam", "path": "/api/publishers/acme.example", "headers": {"origin": "{host}", "content-type": "application/json"}, "body": "{\"keys\":[{\"id\":\"k1\",\"publicKey\":\"{publicKey:acme.example/k1}\"}]}", "says": "sam pins acme.example's key k1", "expect": {"status": 200}},
+    {"method": "PUT", "as": "sam", "path": "/api/publishers/other.example", "headers": {"origin": "{host}", "content-type": "application/json"}, "body": "{\"keys\":[{\"id\":\"k1\",\"publicKey\":\"{publicKey:other.example/k1}\"}]}", "says": "and other.example's key k1", "expect": {"status": 200}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-rising", "sequence": 1, "version": 1, "key": "acme.example/k1"}, "says": "sequence 1, version 1", "expect": {"status": 201}, "saveJson": {"r1": "id"}},
+    {"as": "sam", "path": "/releases/{var:r1}", "says": "its page", "expect": {"status": 200}, "saveForm": {"f1": "/releases/{var:r1}/approve"}},
+    {"method": "POST", "as": "sam", "path": "/releases/{var:r1}/approve", "headers": {"origin": "{host}", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:f1}", "says": "is approved", "expect": {"status": 200}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-rising", "sequence": 1, "version": 2, "key": "acme.example/k1"}, "says": "another sequence 1 is refused", "expect": {"status": 409}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-rising", "sequence": 2, "version": 1, "key": "acme.example/k1"}, "says": "so is sequence 2 with the version installed", "expect": {"status": 409}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-rising", "sequence": 2, "version": 2, "key": "other.example/k1"}, "says": "and another publisher's release of the app", "expect": {"status": 409}},
+    {"as": "sam", "path": "/api/releases?status=pending", "says": "none of them is kept", "expect": {"status": 200, "bodyExcludes": "rel-rising"}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-rising", "sequence": 3, "version": 3, "key": "acme.example/k1"}, "says": "sequence 3, version 3, is taken", "expect": {"status": 201}, "saveJson": {"r3": "id"}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-rising", "sequence": 4, "version": 4, "key": "acme.example/k1"}, "says": "and sequence 4, version 4", "expect": {"status": 201}, "saveJson": {"r4": "id"}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-rising", "sequence": 6, "version": 2, "key": "acme.example/k1"}, "says": "and sequence 6, version 2: above what is installed now", "expect": {"status": 201}, "saveJson": {"r6": "id"}},
+    {"as": "sam", "path": "/releases/{var:r4}", "says": "sequence 4's page", "expect": {"status": 200}, "saveForm": {"f4": "/releases/{var:r4}/approve"}},
+    {"method": "POST", "as": "sam", "path": "/releases/{var:r4}/approve", "headers": {"origin": "{host}", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:f4}", "says": "sequence 4 is approved", "expect": {"status": 200}},
+    {"as": "sam", "path": "/releases/{var:r6}", "says": "sequence 6's page, shown with version 4 installed", "expect": {"status": 200}, "saveForm": {"f6": "/releases/{var:r6}/approve"}},
+    {"method": "POST", "as": "sam", "path": "/releases/{var:r3}/approve", "headers": {"origin": "{host}", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:f6}", "says": "sequence 3, below what is installed, can't be approved, even with a form for the app as installed now", "expect": {"status": 409, "bodyIncludes": "sequence 3 is not above the installed 4"}},
+    {"method": "POST", "as": "sam", "path": "/releases/{var:r6}/approve", "headers": {"origin": "{host}", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:f6}", "says": "nor sequence 6, whose version is below what is installed", "expect": {"status": 409, "bodyIncludes": "version 2 is not above the installed 4"}},
+    {"app": "rel-rising", "as": "alice", "path": "/", "says": "version 4 still runs", "expect": {"status": 200, "bodyIncludes": "rel-rising v4"}}
+  ]
+}

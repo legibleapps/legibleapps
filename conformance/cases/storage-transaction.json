@@ -1,0 +1,24 @@
+{
+  "id": "storage-transaction",
+  "title": "transactionSync commits what its function does, or nothing if it throws",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/storage/transaction",
+      "says": "a throw rolls back; a return commits and is transactionSync's value",
+      "expect": {
+        "status": 200,
+        "json": {
+          "rolledBack": {
+            "ok": false,
+            "error": "rolled back on purpose"
+          },
+          "afterRollback": "before",
+          "returned": "the function's value",
+          "afterCommit": "committed"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "id": "probe-egress",
+  "title": "Conformance probe with egress and a stream",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "limits": {
+    "cpuMs": 1000
+  },
+  "records": {
+    "emit": [],
+    "read": []
+  },
+  "egress": [
+    {
+      "credential": "probe-vendor"
+    },
+    {
+      "credential": "probe-oauth"
+    },
+    {
+      "credential": "probe-github"
+    }
+  ],
+  "streams": [
+    {
+      "name": "observations",
+      "type": "example.probe.observation",
+      "version": 1,
+      "schema": "schemas/example.probe.observation/v1.json"
+    },
+    {
+      "name": "copies",
+      "type": "example.probe.observation",
+      "version": 1,
+      "schema": "schemas/example.probe.observation/v1.json"
+    },
+    {
+      "name": "results",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    },
+    {
+      "name": "untouched",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    },
+    {
+      "name": "pages",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    },
+    {
+      "name": "drafts",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    },
+    {
+      "name": "written",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    },
+    {
+      "name": "w-refused",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    },
+    {
+      "name": "w-separate",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    },
+    {
+      "name": "w-held",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    },
+    {
+      "name": "w-clash",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    },
+    {
+      "name": "w-later",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    },
+    {
+      "name": "w-limits",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    },
+    {
+      "name": "durable",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "requests-interleave-at-await",
+  "title": "While one request awaits, another request to the same app runs",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/gate/wait",
+      "background": "waiting",
+      "says": "a request awaits a promise that only another request settles",
+      "expect": { "status": 200, "json": { "openedBy": "another request" } }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/gate/open",
+      "delayMs": 300,
+      "says": "a second request runs while the first awaits, and finds it waiting",
+      "expect": { "status": 200, "json": { "waiting": true } }
+    },
+    {
+      "await": "waiting",
+      "says": "the first request is answered, opened by the second"
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "id": "same-origin-writes",
+  "title": "A request other than GET reaches an app only from that app's own pages",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/echo",
+      "headers": {
+        "origin": "https://evil.example"
+      },
+      "says": "not from another site",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "probe",
+      "method": "POST",
+      "path": "/echo",
+      "headers": {
+        "origin": "https://evil.example"
+      },
+      "says": "from another site with nobody signed in: refused for its origin (403) before sign-in is asked for (401)",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/echo",
+      "headers": {
+        "origin": "{host}"
+      },
+      "says": "not from the host's own pages",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/echo",
+      "headers": {
+        "origin": "{app:probe-files}"
+      },
+      "says": "not from another app's",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/echo",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "from its own",
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}

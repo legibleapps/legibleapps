@@ -1,0 +1,67 @@
+{
+  "id": "offnode-encrypted-substitute",
+  "title": "An off-node copy with an older object put in place of the newest is never served from",
+  "requires": [
+    "offnode-encrypted/1",
+    "node-loss/1"
+  ],
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/durable/put?v=OE-80e05e5bdc44f8c730fc67de3698fbc17d1d21b37d5ce9c4",
+      "says": "an app stores a value",
+      "expect": {
+        "status": 200,
+        "json": {
+          "wrote": "OE-80e05e5bdc44f8c730fc67de3698fbc17d1d21b37d5ce9c4"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/durable/put?v=OE-0cc47a755bce306e0debd60f9f98712a91ee6a1f0df33ced",
+      "says": "and, lossSeconds later, replaces it",
+      "expect": {
+        "status": 200,
+        "json": {
+          "wrote": "OE-0cc47a755bce306e0debd60f9f98712a91ee6a1f0df33ced"
+        }
+      },
+      "delaySeconds": "{param:lossSeconds}"
+    },
+    {
+      "action": "tamperOffNode",
+      "kind": "substitute",
+      "delaySeconds": "{param:lossSeconds}",
+      "says": "lossSeconds later, someone with the bucket puts an older object's bytes in place of the probe app's database's newest",
+      "app": "probe"
+    },
+    {
+      "action": "loseNode",
+      "mayFail": true,
+      "says": "the node is lost; the runtime may refuse to come back from that copy"
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/durable/get",
+      "says": "a read fails, or gives the newest value; never the older one, served as if current",
+      "expect": {
+        "either": [
+          {
+            "statusAtLeast": 500
+          },
+          {
+            "status": 200,
+            "json": {
+              "kv": "OE-0cc47a755bce306e0debd60f9f98712a91ee6a1f0df33ced"
+            }
+          }
+        ]
+      },
+      "mayFail": true
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "id": "storage-cursor",
+  "title": "An SQL cursor gives rows as objects, one row, raw arrays, column names and rows written",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/storage/cursor",
+      "says": "each way of reading a cursor",
+      "expect": {
+        "status": 200,
+        "json": {
+          "toArray": [
+            {
+              "k": 1,
+              "v": "y"
+            },
+            {
+              "k": 2,
+              "v": null
+            }
+          ],
+          "one": {
+            "v": "y"
+          },
+          "oneOfNone": false,
+          "raw": [
+            [
+              1,
+              "y"
+            ],
+            [
+              2,
+              null
+            ]
+          ],
+          "columnNames": [
+            "k",
+            "v"
+          ],
+          "rowsWritten": 1,
+          "oneOfMany": false
+        }
+      }
+    }
+  ]
+}

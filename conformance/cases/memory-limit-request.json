@@ -1,0 +1,22 @@
+{
+  "id": "memory-limit-request",
+  "title": "A request that holds more than the memory limit, in objects or in ArrayBuffers, is stopped, and the app still answers",
+  "requires": ["memory-limit/1"],
+  "steps": [
+    { "app": "probe-memory", "as": "alice", "path": "/hold?mb={param:memoryMb}&times=0.5&kind=heap",
+      "says": "holding half the limit is quick, so a stop at twice it is the memory limit, not the CPU limit",
+      "expect": { "status": 200, "maxSeconds": 1 } },
+    { "app": "probe-memory", "as": "alice", "path": "/hold?mb={param:memoryMb}&times=2&kind=heap",
+      "says": "a request holding twice the limit in JavaScript objects is stopped with an error, promptly",
+      "expect": { "statusAtLeast": 500, "maxSeconds": 10 } },
+    { "app": "probe-memory", "as": "alice", "path": "/ping",
+      "says": "the next request is served",
+      "expect": { "status": 200, "bodyIncludes": "pong" } },
+    { "app": "probe-memory", "as": "alice", "path": "/hold?mb={param:memoryMb}&times=2&kind=buffer",
+      "says": "so is one holding twice the limit in ArrayBuffers, which live outside the JavaScript heap",
+      "expect": { "statusAtLeast": 500, "maxSeconds": 10 } },
+    { "app": "probe-memory", "as": "alice", "path": "/ping",
+      "says": "and the next request is served",
+      "expect": { "status": 200, "bodyIncludes": "pong" } }
+  ]
+}

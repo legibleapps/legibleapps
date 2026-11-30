@@ -1,0 +1,18 @@
+{
+  "id": "bench",
+  "title": "Benchmark",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "limits": {
+    "cpuMs": 5000
+  },
+  "records": {
+    "emit": [
+      {
+        "type": "bench-note/v1",
+        "tier": "staff"
+      }
+    ]
+  }
+}

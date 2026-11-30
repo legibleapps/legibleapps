@@ -1,0 +1,19 @@
+{
+  "id": "releases-signed-only",
+  "title": "Only a signer pins a publisher, and a release is taken only if its bundle verifies and a key pinned for its publisher signed it; nothing refused is kept",
+  "requires": ["releases/1"],
+  "steps": [
+    {"method": "PUT", "as": "alice", "path": "/api/publishers/staff.example", "headers": {"origin": "{host}", "content-type": "application/json"}, "body": "{\"keys\":[{\"id\":\"k1\",\"publicKey\":\"{publicKey:staff.example/k1}\"}]}", "says": "staff can't pin a publisher", "expect": {"status": 401}},
+    {"as": "sam", "path": "/api/publishers", "says": "so staff.example isn't pinned", "expect": {"status": 200, "bodyExcludes": "staff.example"}},
+    {"method": "PUT", "as": "sam", "path": "/api/publishers/acme.example", "headers": {"origin": "{host}", "content-type": "application/json"}, "body": "{\"keys\":[{\"id\":\"k1\",\"publicKey\":\"{publicKey:acme.example/k1}\"}]}", "says": "sam pins acme.example's key k1", "expect": {"status": 200}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-signed", "sequence": 1}, "says": "an unsigned release is refused", "expect": {"status": 400, "bodyIncludes": "unsigned"}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-signed", "sequence": 1, "key": "acme.example/k2"}, "says": "so is one signed by a key of acme.example that isn't pinned", "expect": {"status": 400, "bodyIncludes": "unknown_key"}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-signed", "sequence": 1, "key": "nobody.example/k1"}, "says": "and one signed by a publisher with no key pinned", "expect": {"status": 400}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-signed", "sequence": 1, "key": "acme.example/k1", "damage": "tamper"}, "says": "and one whose app was changed after it was signed", "expect": {"status": 400}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-signed", "sequence": 1, "key": "acme.example/k1", "damage": "substitute"}, "says": "and one whose app was replaced by another build of it after it was signed", "expect": {"status": 400}},
+    {"as": "sam", "path": "/api/releases", "says": "none of them is kept", "expect": {"status": 200, "bodyExcludes": "rel-signed"}},
+    {"app": "rel-signed", "path": "/", "says": "nor installed: the app's hostname is no app's", "expect": {"status": 404}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-signed", "sequence": 1, "key": "acme.example/k1"}, "says": "the same release signed with k1 is taken, pending", "expect": {"status": 201, "json": {"publisher": "acme.example", "product": "rel-signed", "sequence": 1}}},
+    {"as": "sam", "path": "/api/releases?status=pending", "says": "and kept, pending", "expect": {"status": 200, "bodyIncludes": "rel-signed"}}
+  ]
+}

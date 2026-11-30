@@ -1,0 +1,16 @@
+{
+  "id": "access-log-signers-only",
+  "title": "Only a signer reads the access log",
+  "requires": ["access-log/1"],
+  "steps": [
+    { "path": "/api/access-log",
+      "says": "nobody signed in is refused",
+      "expect": { "statusAtLeast": 401, "bodyExcludes": "\"entries\"" } },
+    { "as": "alice", "path": "/api/access-log",
+      "says": "a person below signer is refused",
+      "expect": { "statusAtLeast": 401, "bodyExcludes": "\"entries\"" } },
+    { "as": "sam", "path": "/api/access-log?limit=1",
+      "says": "a signer reads it",
+      "expect": { "status": 200 } }
+  ]
+}

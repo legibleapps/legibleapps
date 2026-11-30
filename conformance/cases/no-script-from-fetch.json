@@ -1,0 +1,70 @@
+{
+  "id": "no-script-from-fetch",
+  "title": "An app's script comes only from its files: its fetch can't answer with script",
+  "steps": [
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/api/script",
+      "says": "an answer typed text/javascript is refused",
+      "expect": {
+        "status": 500,
+        "bodyExcludes": "served by fetch"
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/api/script-old",
+      "says": "so is one with an older JavaScript type",
+      "expect": {
+        "status": 500,
+        "bodyExcludes": "served by fetch"
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/api/script-params",
+      "says": "and one with parameters, in any case",
+      "expect": {
+        "status": 500,
+        "bodyExcludes": "served by fetch"
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/api/plain",
+      "says": "any other answer is marked nosniff, so a browser won't run it as script",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "x-content-type-options": "nosniff"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/echo",
+      "says": "and so is every answer from an app without files",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "x-content-type-options": "nosniff"
+        }
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/index.html",
+      "says": "while the app's own files still serve",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "probe with files"
+      }
+    }
+  ]
+}

@@ -1,0 +1,329 @@
+// Build an app into the bundle the platform loads: its code as one ES module,
+// its static files if it has any, and the manifest with the hash of both.
+//
+//   <app>/.outpost/bundle.json    { manifest, code, assets: { path: file hash } }
+//   <app>/.outpost/files/<hash>   each static file, once, named by its SHA-256
+//
+// A deploy uploads the files the outpost doesn't have, then sends bundle.json.
+import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { assetPathError, bundleHashOf, MAX_FILE_BYTES } from "./lib/bundle.js";
+import { codeComponents, makeSbom, outpostsComponent, packageOf, repoVersion, sbomText, staticComponents, versionIn } from "./sbom.mjs";
+
+// The SDK (@legibleapps/sdk, a dependency of this package) is bundled into each
+// app that imports it, so an app needn't install it. In a checkout it is the
+// one beside this folder, never a workspace link that may lead to another
+// checkout (a worktree sharing node_modules); installed, it is the dependency.
+const BESIDE = fileURLToPath(new URL("../sdk/index.js", import.meta.url));
+const SDK = existsSync(BESIDE) ? BESIDE : realpathSync(createRequire(import.meta.url).resolve("@legibleapps/sdk"));
+export const SDK_DIR = dirname(SDK);
+const REPO = fileURLToPath(new URL("../..", import.meta.url));
+
+// esbuild names each module in the bundle in a comment, by its path from the
+// folder the build ran in, so the same source built in two places would get
+// two bundle hashes. This names every module by where it is relative to
+// something fixed instead: a package's files by the package and where it
+// resolves its own imports from (packageLabel), wherever packages are
+// installed and however linked (a symlinked node_modules, a worktree, pnpm's
+// store); the app's own files as app/<path>; and this repository's (the SDK)
+// as outposts/<path>. So a build is the same wherever it runs, as long as the
+// source and the versions of esbuild and the packages are the same (apps from
+// catalogs § Reproducible builds).
+//
+// esbuild loads one module per label, so two copies of a package must never
+// share one, or every importer gets the first copy and its dependencies. Two
+// copies can be the same name@version and still resolve differently (each
+// with its own react beside it, or pnpm's peer variants), so a package's label
+// says where it sits, not only what it is:
+//   app/node_modules/foo@1.0.0/index.js  (the app's foo)
+//   app/node_modules/a@1.0.0/node_modules/foo@1.0.0/index.js  (nested in a)
+//   app/node_modules/.pnpm/foo@1.0.0_react@17.0.2/foo@1.0.0/index.js  (pnpm)
+//   outposts/node_modules/marked@15.0.12/lib/marked.esm.js  (the SDK's)
+// It starts with the tree the package came from, by its outermost
+// node_modules folder (makeTreeOf): this repository's is outposts/; the app's
+// own is app/; one in a folder above the app's (a workspace's hoisted one) is
+// app/ with a ^/ for each folder up, app/^/^/node_modules/... two folders up,
+// so copies at different levels never share a label; and any other is plain
+// node_modules/. A node_modules in the app's folder or above it is that
+// level's tree wherever it really is (a symlink to a shared install), and a
+// package is found in it by its real path, so a symlinked package (pnpm's, a
+// linked node_modules) is labelled the same as a copy in place. An app folder
+// with or without a node_modules of its own labels the hoisted packages the
+// same, and for an app inside this repository nothing above the checkout is
+// the app's. Within the tree: npm's are the chain of packages enclosing it,
+// each as name@version; pnpm's are the store folder that holds it (pnpm names
+// it from the lockfile, peers included), then that chain from inside it. No
+// label holds a machine path. Two copies with one label would be a bug in
+// this scheme, so the build fails on one rather than ship one copy.
+const LOADERS = { ".js": "js", ".mjs": "js", ".cjs": "js", ".jsx": "jsx", ".ts": "ts", ".tsx": "tsx", ".json": "json", ".css": "css", ".txt": "text" };
+// The packages a real path is inside, outermost first, as { name, root }; the
+// pnpm store folder before them, if the path is in one; and the outermost
+// node_modules folder (outer). Null outside node_modules.
+function packageChain(real) {
+  const parts = real.split(/[\\/]/);
+  const first = parts.indexOf("node_modules");
+  if (first === -1) return null;
+  const outer = parts.slice(0, first + 1).join("/");
+  let from = 0;
+  let store = null;
+  for (let i = parts.length - 2; i > 0; i--) {
+    if (parts[i] === ".pnpm" && parts[i - 1] === "node_modules") {
+      store = parts[i + 1];
+      from = i + 2;
+      break;
+    }
+  }
+  // Each node_modules/<name> or node_modules/@scope/<name>, with more path
+  // after it.
+  const chain = [];
+  for (let i = from; i < parts.length - 2; i++) {
+    if (parts[i] !== "node_modules" || !parts[i + 1]) continue;
+    const scoped = parts[i + 1].startsWith("@");
+    const end = i + (scoped ? 3 : 2);
+    if (end >= parts.length || (scoped && !parts[i + 2])) continue;
+    chain.push({ name: parts.slice(i + 1, end).join("/"), root: parts.slice(0, end).join("/") });
+    i = end - 1;
+  }
+  return chain.length ? { outer, store, chain } : null;
+}
+
+// The tree a package came from, as its label's start, from the real path of
+// its outermost node_modules folder (outer, "/"-separated):
+//   - this repository's node_modules: outposts/
+//   - the node_modules in the app's folder or k folders above it, by where
+//     it really is (nmRealOf: a folder's node_modules as a real path, or
+//     null): app/ and k of ^/
+//   - else one whose parent folder is k folders above the app's: the same
+//   - else "" (plain node_modules/).
+// For an app inside this repository, the app's levels stop at the
+// repository's folder.
+export function makeTreeOf(appReal, repoReal, nmRealOf) {
+  const partsOf = (path) => path.split(/[\\/]/);
+  const appParts = partsOf(appReal);
+  const repoParts = partsOf(repoReal);
+  const startsWith = (parts, prefix) => prefix.length <= parts.length && prefix.every((p, i) => p === parts[i]);
+  // The fewest parts a level of the app's may have: the repository's
+  // folder's, or the root's.
+  const top = startsWith(appParts, repoParts) ? repoParts.length : 1;
+  const repoNm = nmRealOf(repoReal);
+  const levels = new Map();
+  for (let k = 0; appParts.length - k >= top; k++) {
+    const nm = nmRealOf(appParts.slice(0, appParts.length - k).join("/") || "/");
+    if (nm !== null && !levels.has(nm)) levels.set(nm, k);
+  }
+  const app = (k) => `app/${"^/".repeat(k)}`;
+  return (outer) => {
+    if (outer === repoNm) return "outposts/";
+    if (levels.has(outer)) return app(levels.get(outer));
+    const parent = partsOf(outer).slice(0, -1);
+    return parent.length >= top && startsWith(appParts, parent) ? app(appParts.length - parent.length) : "";
+  };
+}
+
+// realOf is filled with each label's real path, for the SBOM to find a
+// package's package.json without depending on where the build ran.
+function fixedPaths(appDir, realOf) {
+  const appReal = realpathSync(appDir);
+  const repoReal = realpathSync(REPO);
+  // A folder's node_modules, as a real path in packageChain's form, or null.
+  const nmRealOf = (dir) => {
+    const nm = join(dir, "node_modules");
+    return existsSync(nm) ? realpathSync(nm).split(/[\\/]/).join("/") : null;
+  };
+  const treeOf = makeTreeOf(appReal, repoReal, nmRealOf);
+  const versions = new Map();
+  const versionOf = (root) => {
+    if (!versions.has(root)) versions.set(root, versionIn(root));
+    return versions.get(root);
+  };
+  // Each package label (without the path inside) and the package folder it
+  // names.
+  const rootOf = new Map();
+  const label = (path) => {
+    const real = realpathSync(path);
+    const found = packageChain(real);
+    if (found) {
+      const { outer, store, chain } = found;
+      const pkg = chain.at(-1);
+      const named = chain.map((p) => `${p.name}@${versionOf(p.root)}`).join("/node_modules/");
+      const pkgLabel = `${treeOf(outer)}node_modules/${store === null ? "" : `.pnpm/${store}/`}${named}`;
+      const had = rootOf.get(pkgLabel);
+      if (had === undefined) rootOf.set(pkgLabel, pkg.root);
+      else if (had !== pkg.root) {
+        throw new Error(`${pkgLabel}: two copies of this package (${had} and ${pkg.root}) got the same label, so only one would ship`);
+      }
+      const inside = relative(pkg.root, real).split(sep).join("/");
+      return `${pkgLabel}/${inside}`;
+    }
+    const under = (root) => {
+      const rel = relative(root, real);
+      return rel && !rel.startsWith("..") && !rel.startsWith(sep) ? rel.split(sep).join("/") : null;
+    };
+    const app = under(appReal);
+    if (app !== null) return `app/${app}`;
+    const repo = under(repoReal);
+    if (repo !== null) return `outposts/${repo}`;
+    throw new Error(`${real}: outside the app and this repository, so the build would depend on where it ran`);
+  };
+  return {
+    name: "outpost-fixed-paths",
+    setup(b) {
+      b.onResolve({ filter: /.*/ }, async (args) => {
+        if (args.pluginData?.real) return undefined;
+        const importer = args.namespace === "outpost" ? args.pluginData?.importer : args.importer;
+        const r = await b.resolve(args.path, {
+          kind: args.kind, resolveDir: args.resolveDir, importer, pluginData: { real: true },
+        });
+        if (r.errors.length) return { errors: r.errors };
+        if (r.external || r.namespace !== "file") return r;
+        const named = label(r.path);
+        realOf.set(named, realpathSync(r.path));
+        return { path: named, namespace: "outpost", pluginData: { real: r.path }, sideEffects: r.sideEffects };
+      });
+      b.onLoad({ filter: /.*/, namespace: "outpost" }, (args) => {
+        const real = args.pluginData.real;
+        return {
+          contents: readFileSync(real),
+          loader: LOADERS[extname(real)] ?? "js",
+          resolveDir: dirname(real),
+          pluginData: { importer: real },
+        };
+      });
+    },
+  };
+}
+
+// Every file under dir, as { "path/from/dir": Buffer }.
+function readFiles(dir) {
+  const out = {};
+  const visit = (at, prefix) => {
+    for (const name of readdirSync(at).sort()) {
+      const full = join(at, name);
+      if (statSync(full).isDirectory()) visit(full, `${prefix}${name}/`);
+      else out[`${prefix}${name}`] = readFileSync(full);
+    }
+  };
+  visit(dir, "");
+  return out;
+}
+
+// manifest.assets: { dir, build?, fallback? }. Runs the build command, if
+// there is one, in the app's folder, then reads everything under dir.
+function buildAssets(dir, assets) {
+  if (!assets) return {};
+  if (typeof assets.dir !== "string" || !assets.dir) throw new Error("legible-app.json: assets needs a dir");
+  if (assets.build) {
+    try {
+      execSync(assets.build, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (e) {
+      throw new Error(`assets build failed (${assets.build}):\n${e.stdout ?? ""}${e.stderr ?? ""}`.trimEnd());
+    }
+  }
+  const from = join(dir, assets.dir);
+  if (!existsSync(from)) throw new Error(`legible-app.json: assets.dir ${assets.dir} does not exist${assets.build ? " after the build" : ""}`);
+  const files = readFiles(from);
+  for (const path of Object.keys(files)) {
+    const why = assetPathError(path);
+    if (why) throw new Error(`${assets.dir}/${path}: ${why}`);
+    if (files[path].length > MAX_FILE_BYTES) throw new Error(`${assets.dir}/${path}: larger than ${MAX_FILE_BYTES} bytes`);
+  }
+  return files;
+}
+
+// manifest.streams[].schema: a stream of the app's own type names its
+// schema's file, schemas/<type>/v<version>.json in the app's folder; the
+// bundle carries the schema itself in its place. (tech.monorail.* types
+// use the platform's own: a deploy refuses one that lists a schema.)
+function streamSchemas(dir, streams) {
+  if (!Array.isArray(streams)) return streams;
+  return streams.map((s) => {
+    if (typeof s?.schema !== "string") return s;
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s.type ?? "") || !Number.isInteger(s.version) || s.version < 1) {
+      throw new Error(`legible-app.json: stream ${s.name}: a schema needs a type identifier and a positive version`);
+    }
+    const want = `schemas/${s.type}/v${s.version}.json`;
+    if (s.schema !== want) throw new Error(`legible-app.json: stream ${s.name}: schema must be ${want}`);
+    const file = join(dir, want);
+    if (!existsSync(file)) throw new Error(`legible-app.json: stream ${s.name}: ${want} does not exist`);
+    let schema;
+    try {
+      schema = JSON.parse(readFileSync(file, "utf8"));
+    } catch (e) {
+      throw new Error(`${want}: not JSON: ${e.message}`);
+    }
+    return { ...s, schema };
+  });
+}
+
+// The SBOM of what shipped: the code's packages and, for an app with static
+// files, what its source maps or lockfile say about them. A code component wins
+// over a static one with the same purl.
+function codeSbom(dir, manifest, metafile, realOf, files) {
+  const { components, outposts } = codeComponents(metafile, realOf);
+  if (outposts.length) components.push(outpostsComponent(outposts, realOf, REPO));
+  let staticFiles = "none";
+  if (manifest.assets) {
+    const found = staticComponents(dir, join(realpathSync(dir), manifest.assets.dir), files);
+    staticFiles = found.staticFiles;
+    const have = new Set(components.map((c) => c.purl));
+    components.push(...found.components.filter((c) => !have.has(c.purl)));
+  }
+  return makeSbom({
+    app: { id: manifest.id, version: manifest.version },
+    components,
+    staticFiles,
+    tool: { version: repoVersion(REPO) },
+  });
+}
+
+// The licence notices of the packages in a bundle, as a comment kept by
+// anything that strips the others (/*!), or "" for a bundle with none.
+export function noticesComment(notices) {
+  if (!notices.length) return "";
+  const lines = ["Licences of the packages bundled here, as each ships them."];
+  for (const n of notices) {
+    const licence = n.licenses?.[0]?.license?.id ?? n.licenses?.[0]?.expression ?? "licence not declared";
+    lines.push("", `${n.name} ${n.version} (${licence})`, "");
+    lines.push(...(n.text ?? "(no licence file in the package)").replace(/\r\n?/g, "\n").trimEnd().split("\n"));
+  }
+  return `/*!\n${lines.map((l) => ` * ${l}`.trimEnd().replaceAll("*/", "* /")).join("\n")}\n */\n`;
+}
+
+// Builds into <app>/.outpost and returns { dir: that folder, manifest, code, assets, sbom }.
+export async function buildApp(appDir) {
+  const dir = resolve(appDir);
+  const manifest = JSON.parse(readFileSync(join(dir, "legible-app.json"), "utf8"));
+  if (manifest.streams !== undefined) manifest.streams = streamSchemas(dir, manifest.streams);
+  const files = buildAssets(dir, manifest.assets);
+  const realOf = new Map();
+  const result = await build({
+    entryPoints: [join(dir, "src/index.js")],
+    bundle: true, format: "esm", platform: "neutral", target: "es2022",
+    alias: { "@legibleapps/sdk": SDK },
+    external: ["legible:*"], write: false, minify: false, legalComments: "none", metafile: true,
+    plugins: [fixedPaths(dir, realOf)],
+  });
+  // Each bundled package's licence goes with its code: one leading comment
+  // of their licence files (esbuild drops a package's own comments). It is
+  // part of the code, so the bundle's hash covers it.
+  const code = noticesComment(codeComponents(result.metafile, realOf).notices) + result.outputFiles[0].text;
+
+  const outDir = join(dir, ".outpost");
+  rmSync(join(outDir, "files"), { recursive: true, force: true });
+  mkdirSync(join(outDir, "files"), { recursive: true });
+  const assets = {};
+  for (const [path, bytes] of Object.entries(files)) {
+    assets[path] = createHash("sha256").update(bytes).digest("hex");
+    writeFileSync(join(outDir, "files", assets[path]), bytes);
+  }
+  const bundle = { manifest: { ...manifest, bundleHash: await bundleHashOf(code, assets) }, code, assets };
+  writeFileSync(join(outDir, "bundle.json"), JSON.stringify(bundle));
+  const sbom = codeSbom(dir, manifest, result.metafile, realOf, files);
+  writeFileSync(join(outDir, "sbom.cdx.json"), sbomText(sbom));
+  return { dir: outDir, ...bundle, sbom };
+}

@@ -1,0 +1,14 @@
+{
+  "id": "unknown-app-label",
+  "title": "A hostname whose label is no installed app's gets 404",
+  "steps": [
+    {
+      "app": "no-such-app",
+      "path": "/",
+      "says": "no app has this id: 404, not a sign-in",
+      "expect": {
+        "status": 404
+      }
+    }
+  ]
+}

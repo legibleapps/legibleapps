@@ -1,0 +1,19 @@
+{
+  "id": "browser-script-sources",
+  "title": "In a browser, an app with files runs only the script in its files",
+  "steps": [
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "browser": "/scripts.html",
+      "says": "its own file runs; inline script, eval, and script from its fetch (typed as script, or as text) don't",
+      "expect": {
+        "status": 200,
+        "evaluate": "window.ran ?? []",
+        "equals": [
+          "own file"
+        ]
+      }
+    }
+  ]
+}

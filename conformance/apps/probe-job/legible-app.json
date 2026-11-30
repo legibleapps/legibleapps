@@ -1,0 +1,9 @@
+{
+  "id": "probe-job",
+  "title": "Conformance probe: a scheduled job",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "records": { "emit": [], "read": [] },
+  "schedule": { "every": "1d" }
+}

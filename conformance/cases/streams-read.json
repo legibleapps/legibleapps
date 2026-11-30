@@ -1,0 +1,38 @@
+{
+  "id": "streams-read",
+  "title": "read gives the current set's records a page at a time, in the set's order: ids compared as UTF-8 bytes",
+  "steps": [
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read?stream=pages",
+      "says": "before the first set, there is nothing to read",
+      "expect": { "status": 200, "json": { "records": [], "next": null } } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/pages",
+      "says": "a set of five, given out of order",
+      "expect": { "status": 200, "json": { "replaced": true, "count": 5 } } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read?stream=pages&limit=2",
+      "says": "the first page of two, in id order",
+      "expect": { "status": 200, "json": { "records": [
+        { "$type": "example.probe.result", "version": 1, "id": "p-a", "value": 1 },
+        { "$type": "example.probe.result", "version": 1, "id": "p-b", "value": 0 }
+      ], "next": "p-b" } } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read?stream=pages&limit=2&after=p-b",
+      "says": "the next page starts after it, with é and U+E000 before 😀, as their bytes order them",
+      "expect": { "status": 200, "json": { "records": [
+        { "$type": "example.probe.result", "version": 1, "id": "p-\u00E9", "value": 4 },
+        { "$type": "example.probe.result", "version": 1, "id": "p-\uE000", "value": 3 }
+      ], "next": "p-\uE000" } } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read?stream=pages&limit=2&after=p-%EE%80%80",
+      "says": "and the last page is short, with no next",
+      "expect": { "status": 200, "json": { "records": [
+        { "$type": "example.probe.result", "version": 1, "id": "p-\uD83D\uDE00", "value": 2 }
+      ], "next": null } } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read?stream=pages&after=p-c",
+      "says": "after may be an id that isn't in the set",
+      "expect": { "status": 200, "bodyIncludes": "\"next\":null", "bodyExcludes": "\"p-b\"" } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read?stream=pages&limit=0",
+      "says": "a limit out of bounds is refused",
+      "expect": { "status": 403, "bodyIncludes": "limit must be a whole number from 1 to 10000" } },
+    { "app": "probe-egress", "as": "alice", "path": "/streams/read?stream=not-declared",
+      "says": "and so is a stream the manifest doesn't declare",
+      "expect": { "status": 403, "bodyIncludes": "stream not declared: not-declared" } }
+  ]
+}

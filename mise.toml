@@ -1,0 +1,23 @@
+# Toolchain and tasks:
+#   mise install         # Node
+#   mise run test        # npm ci, then this repository's tests
+#   mise run conformance # the suite against a runtime: CONFORMANCE_ADAPTER=… mise run conformance
+
+[tools]
+node = "22"
+
+[tasks.setup]
+description = "Install the workspaces' npm dependencies"
+run = "npm ci"
+sources = ["package.json", "package-lock.json", "sdk/package.json", "cli/package.json"]
+outputs = ["node_modules/.package-lock.json"]
+
+[tasks.test]
+description = "What needs no runtime: the packages, the contract's ties to its cases, the SDK, the CLI, the benchmark's checks"
+depends = ["setup"]
+run = "npm test"
+
+[tasks.conformance]
+description = "The conformance cases against the runtime CONFORMANCE_ADAPTER names, as TAP"
+depends = ["setup"]
+run = "npm run conformance"

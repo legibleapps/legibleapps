@@ -1,0 +1,42 @@
+{
+  "id": "no-referrer",
+  "title": "Following a link out of an app doesn't tell the other site where the person came from",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/",
+      "says": "an app's page",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "referrer-policy": "same-origin"
+        }
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/",
+      "says": "an app's file",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "referrer-policy": "same-origin"
+        }
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/api/hello",
+      "says": "an app's API",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "referrer-policy": "same-origin"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "id": "egress-rate-waits",
+  "title": "A call over its credential's rate waits for its turn before it is refused",
+  "steps": [
+    {
+      "action": "setCredential",
+      "credential": {
+        "name": "probe-vendor",
+        "host": "vendor.test",
+        "auth": "bearer",
+        "allow": [
+          "GET /allowed"
+        ],
+        "rate": "6/minute",
+        "apps": [
+          "probe-egress"
+        ]
+      },
+      "says": "six a minute: a full bucket of six, then one every ten seconds"
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed",
+      "says": "call 1 of the bucket",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed",
+      "says": "call 2 of the bucket",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed",
+      "says": "call 3 of the bucket",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed",
+      "says": "call 4 of the bucket",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed",
+      "says": "call 5 of the bucket",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed",
+      "says": "call 6 of the bucket",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed",
+      "says": "the seventh waits for the next token, then goes",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200",
+        "minSeconds": 5
+      }
+    }
+  ]
+}

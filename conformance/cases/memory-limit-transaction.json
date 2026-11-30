@@ -1,0 +1,16 @@
+{
+  "id": "memory-limit-transaction",
+  "title": "A transaction stopped at the memory limit keeps nothing it wrote",
+  "requires": ["memory-limit/1"],
+  "steps": [
+    { "app": "probe-memory", "as": "alice", "path": "/tx/reset",
+      "says": "the count starts at 0",
+      "expect": { "status": 200 } },
+    { "app": "probe-memory", "as": "alice", "path": "/tx/hold?mb={param:memoryMb}&times=2&kind=buffer",
+      "says": "a request writes inside transactionSync, then holds twice the limit there, and is stopped",
+      "expect": { "statusAtLeast": 500 } },
+    { "app": "probe-memory", "as": "alice", "path": "/tx/read",
+      "says": "its write was not kept",
+      "expect": { "status": 200, "json": { "n": 0 } } }
+  ]
+}

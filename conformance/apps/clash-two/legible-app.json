@@ -1,0 +1,12 @@
+{
+  "id": "clash-a",
+  "title": "Conformance: a feed stream id",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "records": { "emit": [], "read": [] },
+  "streams": [{
+    "name": "b", "type": "example.probe.observation", "version": 1,
+    "schema": "schemas/example.probe.observation/v1.json"
+  }]
+}

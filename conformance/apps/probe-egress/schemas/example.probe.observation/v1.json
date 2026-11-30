@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "observation",
+  "type": "object",
+  "required": ["$type", "version", "id", "value"],
+  "properties": {
+    "$type": { "const": "example.probe.observation" },
+    "version": { "const": 1 },
+    "id": { "type": "string" },
+    "value": { "type": "integer" }
+  }
+}

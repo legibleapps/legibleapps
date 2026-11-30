@@ -1,0 +1,15 @@
+{
+  "name": "legibleapps",
+  "private": true,
+  "description": "Legible Apps: the specification, its conformance suite and benchmark, the SDK and the CLI.",
+  "license": "SEE LICENSE IN README.md",
+  "type": "module",
+  "workspaces": [
+    "sdk",
+    "cli"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "conformance": "node --test --test-reporter=tap conformance/run.test.mjs"
+  }
+}

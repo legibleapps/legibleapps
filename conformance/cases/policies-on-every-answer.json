@@ -1,0 +1,65 @@
+{
+  "id": "policies-on-every-answer",
+  "title": "Every answer on an app's hostname carries its policies, the runtime's own included, and an app can't replace them",
+  "steps": [
+    {
+      "app": "probe",
+      "path": "/",
+      "says": "the redirect to sign in",
+      "expect": {
+        "status": 302,
+        "headers": {
+          "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "referrer-policy": "same-origin",
+          "x-content-type-options": "nosniff"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/echo",
+      "headers": {
+        "origin": "https://elsewhere.example"
+      },
+      "says": "a refusal of a write from another origin",
+      "expect": {
+        "status": 403,
+        "headers": {
+          "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "referrer-policy": "same-origin",
+          "x-content-type-options": "nosniff"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/spin",
+      "says": "a request stopped at the CPU limit",
+      "expect": {
+        "status": 500,
+        "headers": {
+          "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "referrer-policy": "same-origin",
+          "x-content-type-options": "nosniff"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/own-policy",
+      "says": "an app's answer with policy headers of its own: the runtime's replace them",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "referrer-policy": "same-origin",
+          "x-content-type-options": "nosniff"
+        }
+      }
+    }
+  ]
+}

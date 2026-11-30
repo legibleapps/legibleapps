@@ -1,0 +1,48 @@
+{
+  "id": "emit-tier",
+  "title": "An app emits a type only for a person at the tier its manifest gives that type",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/emit?type=probe-decision/v1",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "staff can't emit a signer type",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "requires tier signer"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/emit?type=probe-decision/v1",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "a signer can",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "emitted"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/emit?type=probe-note/v1",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "staff can emit a staff type",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "emitted"
+      }
+    }
+  ]
+}

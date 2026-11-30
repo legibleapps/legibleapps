@@ -1,0 +1,119 @@
+{
+  "id": "durability-answered-writes",
+  "title": "A write that was answered survives a crash: app storage, STATE, a record and a stream's set",
+  "requires": [
+    "durability/1"
+  ],
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/durable/put?v=dur-1",
+      "says": "an app writes a value to its key-value and SQL storage, and answers",
+      "expect": {
+        "status": 200,
+        "json": {
+          "wrote": "dur-1"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/put?key=dur-k&note=dur-note",
+      "says": "it emits a record with a key",
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "dur-k"
+        }
+      },
+      "method": "POST",
+      "headers": {
+        "origin": "{app}"
+      }
+    },
+    {
+      "app": "probe-job",
+      "as": "alice",
+      "path": "/state?op=put&key=durable&value=%22dur-state%22",
+      "says": "another app puts a value in STATE",
+      "expect": {
+        "status": 200,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/replace?stream=durable&records=%5B%5B%22dur-a%22%2C1%5D%2C%5B%22dur-b%22%2C2%5D%5D",
+      "says": "and another publishes a set of two",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replaced": true,
+          "count": 2
+        }
+      }
+    },
+    {
+      "action": "crash",
+      "says": "the runtime crashes, without warning, and starts again on what it had stored"
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/durable/get",
+      "says": "the app's storage has the value, in both",
+      "expect": {
+        "status": 200,
+        "json": {
+          "kv": "dur-1",
+          "sql": "dur-1"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=probe-note/v1&key=dur-k",
+      "says": "the record is there",
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "dur-k",
+          "body": {
+            "note": "dur-note"
+          }
+        }
+      }
+    },
+    {
+      "app": "probe-job",
+      "as": "alice",
+      "path": "/state?op=get&key=durable",
+      "says": "so is the value in STATE",
+      "expect": {
+        "status": 200,
+        "json": {
+          "ok": true,
+          "value": "dur-state"
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/status?stream=durable",
+      "says": "and the set",
+      "expect": {
+        "status": 200,
+        "json": {
+          "count": 2
+        }
+      }
+    }
+  ]
+}

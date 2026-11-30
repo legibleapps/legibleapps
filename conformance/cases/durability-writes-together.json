@@ -1,0 +1,52 @@
+{
+  "id": "durability-writes-together",
+  "title": "Writes with no await between them survive a crash together, or not at all",
+  "requires": [
+    "durability/1"
+  ],
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/together/read",
+      "says": "before: both writes agree",
+      "expect": {
+        "status": 200,
+        "json": {
+          "same": true
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/together/write?forever",
+      "says": "a request writes once, then runs its own code with no await and never reaches its second write",
+      "expect": {
+        "statusAtLeast": 200
+      },
+      "background": "writing",
+      "mayFail": true
+    },
+    {
+      "action": "crash",
+      "delayMs": 300,
+      "says": "the runtime crashes while that code runs, between the two writes"
+    },
+    {
+      "await": "writing"
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/together/read",
+      "says": "after: the first write was kept only if the second was too, which it never was",
+      "expect": {
+        "status": 200,
+        "json": {
+          "same": true
+        }
+      }
+    }
+  ]
+}

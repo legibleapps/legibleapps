@@ -1,0 +1,21 @@
+{
+  "id": "releases-page-binding",
+  "title": "An approval made from a page whose installed app has since changed is refused",
+  "requires": ["releases/1"],
+  "steps": [
+    {"method": "PUT", "as": "sam", "path": "/api/publishers/acme.example", "headers": {"origin": "{host}", "content-type": "application/json"}, "body": "{\"keys\":[{\"id\":\"k1\",\"publicKey\":\"{publicKey:acme.example/k1}\"}]}", "says": "sam pins acme.example's key k1", "expect": {"status": 200}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-binding", "sequence": 1, "version": 1, "key": "acme.example/k1"}, "says": "sequence 1", "expect": {"status": 201}, "saveJson": {"r1": "id"}},
+    {"as": "sam", "path": "/releases/{var:r1}", "says": "its page", "expect": {"status": 200}, "saveForm": {"f1": "/releases/{var:r1}/approve"}},
+    {"method": "POST", "as": "sam", "path": "/releases/{var:r1}/approve", "headers": {"origin": "{host}", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:f1}", "says": "is approved", "expect": {"status": 200}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-binding", "sequence": 2, "version": 2, "key": "acme.example/k1"}, "says": "sequence 2 is taken", "expect": {"status": 201}, "saveJson": {"r2": "id"}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-binding", "sequence": 3, "version": 3, "key": "acme.example/k1"}, "says": "and sequence 3", "expect": {"status": 201}, "saveJson": {"r3": "id"}},
+    {"as": "sam", "path": "/releases/{var:r3}", "says": "sequence 3's page is shown, with sequence 1 installed", "expect": {"status": 200}, "saveForm": {"old": "/releases/{var:r3}/approve"}},
+    {"as": "sam", "path": "/releases/{var:r2}", "says": "sequence 2's page", "expect": {"status": 200}, "saveForm": {"f2": "/releases/{var:r2}/approve"}},
+    {"method": "POST", "as": "sam", "path": "/releases/{var:r2}/approve", "headers": {"origin": "{host}", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:f2}", "says": "sequence 2 is approved", "expect": {"status": 200}},
+    {"method": "POST", "as": "sam", "path": "/releases/{var:r3}/approve", "headers": {"origin": "{host}", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:old}", "says": "approving sequence 3 from the page shown before is refused", "expect": {"status": 409}},
+    {"app": "rel-binding", "as": "alice", "path": "/", "says": "so version 2 still runs", "expect": {"status": 200, "bodyIncludes": "rel-binding v2"}},
+    {"as": "sam", "path": "/releases/{var:r3}", "says": "sequence 3's page again", "expect": {"status": 200}, "saveForm": {"new": "/releases/{var:r3}/approve"}},
+    {"method": "POST", "as": "sam", "path": "/releases/{var:r3}/approve", "headers": {"origin": "{host}", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:new}", "says": "from which it is approved", "expect": {"status": 200}},
+    {"app": "rel-binding", "as": "alice", "path": "/", "says": "and version 3 runs", "expect": {"status": 200, "bodyIncludes": "rel-binding v3"}}
+  ]
+}

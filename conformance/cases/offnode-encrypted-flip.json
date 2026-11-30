@@ -1,0 +1,54 @@
+{
+  "id": "offnode-encrypted-flip",
+  "title": "An off-node copy with a byte changed is never served from",
+  "requires": [
+    "offnode-encrypted/1",
+    "node-loss/1"
+  ],
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/durable/put?v=OE-1115a6ed6756597e85d9641df490b787d470d20732b0f50a",
+      "says": "an app stores a value",
+      "expect": {
+        "status": 200,
+        "json": {
+          "wrote": "OE-1115a6ed6756597e85d9641df490b787d470d20732b0f50a"
+        }
+      }
+    },
+    {
+      "action": "tamperOffNode",
+      "kind": "flip",
+      "delaySeconds": "{param:lossSeconds}",
+      "says": "lossSeconds later, someone with the bucket changes one byte of the newest object of the probe app's own database",
+      "app": "probe"
+    },
+    {
+      "action": "loseNode",
+      "mayFail": true,
+      "says": "the node is lost; the runtime may refuse to come back from that copy"
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/durable/get",
+      "says": "a read fails, or gives what was written; never something else",
+      "expect": {
+        "either": [
+          {
+            "statusAtLeast": 500
+          },
+          {
+            "status": 200,
+            "json": {
+              "kv": "OE-1115a6ed6756597e85d9641df490b787d470d20732b0f50a"
+            }
+          }
+        ]
+      },
+      "mayFail": true
+    }
+  ]
+}

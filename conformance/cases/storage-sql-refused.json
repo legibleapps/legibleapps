@@ -1,0 +1,31 @@
+{
+  "id": "storage-sql-refused",
+  "title": "An app's SQL can't control transactions, reach other databases, load extensions or change settings",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/storage/sql-refused",
+      "says": "each is refused; reading the schema is not",
+      "expect": {
+        "status": 200,
+        "json": {
+          "refused": {
+            "begin": true,
+            "commit": true,
+            "savepoint": true,
+            "attach": true,
+            "detach": true,
+            "vacuum": true,
+            "loadExtension": true,
+            "journalMode": true,
+            "userVersion": true,
+            "rollback": true,
+            "release": true
+          },
+          "tableInfo": 1
+        }
+      }
+    }
+  ]
+}

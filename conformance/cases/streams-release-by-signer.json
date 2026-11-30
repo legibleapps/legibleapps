@@ -1,0 +1,30 @@
+{
+  "id": "streams-release-by-signer",
+  "title": "Only a signer, in a request other than GET or HEAD, can release a held set",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "sam",
+      "path": "/streams/release",
+      "says": "not in a GET, even by a signer",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "no actor token"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "method": "POST",
+      "path": "/streams/release",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "not by staff",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "only a signer can release a held set"
+      }
+    }
+  ]
+}

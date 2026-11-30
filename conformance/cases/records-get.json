@@ -1,0 +1,26 @@
+{
+  "id": "records-get",
+  "title": "get reads one record by type and key, only of a type the app may read",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=probe-decision/v1&key=anything",
+      "says": "not a type the app may read",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "record type not readable"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=probe-note/v1&key=no-such-key",
+      "says": "a key with no record",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "null"
+      }
+    }
+  ]
+}

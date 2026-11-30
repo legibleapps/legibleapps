@@ -1,0 +1,44 @@
+{
+  "id": "sign-only-on-non-get",
+  "title": "A record is signed only in a request other than GET or HEAD",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "sam",
+      "path": "/echo",
+      "says": "a GET carries no actor token",
+      "expect": {
+        "status": 200,
+        "json": {
+          "actor": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "path": "/emit?type=probe-note/v1",
+      "says": "so an emit in a GET is refused",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "no actor token"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/echo",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "a POST from the app's own pages carries one",
+      "expect": {
+        "status": 200,
+        "json": {
+          "actor": true
+        }
+      }
+    }
+  ]
+}

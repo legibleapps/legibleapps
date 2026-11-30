@@ -1,0 +1,26 @@
+{
+  "id": "read-declared-types",
+  "title": "An app reads only the record types its manifest declares",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/read?type=policy-version/v1",
+      "says": "an undeclared type is refused",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "record type not readable"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/read?type=probe-note/v1",
+      "says": "a declared type is read",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "read "
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "memory-limit-within",
+  "title": "The memory limit is the app's: holding half of it is never stopped, before a stop or after one",
+  "requires": ["memory-limit/1"],
+  "steps": [
+    { "app": "probe-memory", "as": "alice", "path": "/hold?mb={param:memoryMb}&times=0.5&kind=heap",
+      "says": "half the limit in JavaScript objects is answered",
+      "expect": { "status": 200, "json": { "kind": "heap" } } },
+    { "app": "probe-memory", "as": "alice", "path": "/hold?mb={param:memoryMb}&times=0.5&kind=buffer",
+      "says": "half the limit in ArrayBuffers is answered",
+      "expect": { "status": 200, "json": { "kind": "buffer" } } },
+    { "app": "probe-memory", "as": "alice", "path": "/hold?mb={param:memoryMb}&times=2&kind=buffer",
+      "says": "twice the limit is stopped",
+      "expect": { "statusAtLeast": 500 } },
+    { "app": "probe-memory", "as": "alice", "path": "/hold?mb={param:memoryMb}&times=0.5&kind=buffer",
+      "says": "after the stop, the app has its whole limit again: what the stopped request held is gone",
+      "expect": { "status": 200, "json": { "kind": "buffer" } } }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "id": "writes-without-await-together",
+  "title": "No other request runs between two writes with no await between them",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/together/write?gated&spins=4000000",
+      "background": "writing",
+      "says": "a request waits at a gate, then writes, runs a loop of its own code with no await, and writes again",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/gate/open",
+      "delayMs": 200,
+      "says": "a second request opens the gate: the writes start as it is answered (a runtime that never runs a request while another awaits fails here, as in requests-interleave-at-await)",
+      "expect": {
+        "status": 200,
+        "json": {
+          "waiting": true
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/together/read",
+      "says": "a request sent at once, while the loop runs, sees both writes, not one",
+      "expect": {
+        "status": 200,
+        "json": {
+          "same": true,
+          "wrote": true
+        }
+      }
+    },
+    {
+      "await": "writing",
+      "says": "the writing request was answered, not stopped at the CPU limit"
+    }
+  ]
+}

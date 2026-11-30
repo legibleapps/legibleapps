@@ -1,0 +1,20 @@
+{
+  "id": "streams-status-before-first-set",
+  "title": "A stream's status before its first set is all null",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/status?stream=untouched",
+      "says": "untouched is declared and never published to",
+      "expect": {
+        "status": 200,
+        "json": {
+          "asOf": null,
+          "count": null,
+          "held": null
+        }
+      }
+    }
+  ]
+}

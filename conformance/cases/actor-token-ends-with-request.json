@@ -1,0 +1,48 @@
+{
+  "id": "actor-token-ends-with-request",
+  "title": "An actor token signs only while its own request is being answered",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/stash-token",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "probe keeps alice's token",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "stashed"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/emit-stashed",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "once that request is answered, the token signs nothing, even in alice's next request to the same app",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "invalid or expired actor token"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/emit?type=probe-note/v1",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "while this request's own token still signs",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "emitted"
+      }
+    }
+  ]
+}

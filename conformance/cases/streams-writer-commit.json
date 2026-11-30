@@ -1,0 +1,61 @@
+{
+  "id": "streams-writer-commit",
+  "title": "A set appended through a writer, in parts and in any order, is published at commit as replace would publish it",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write?stream=written&parts=%5B%5B%5B%22wc-c%22%2C3%5D%2C%5B%22wc-a%22%2C1%5D%5D%2C%5B%5B%22wc-b%22%2C2%5D%5D%5D",
+      "says": "three records in two appends, out of order: nothing shows before commit; commit answers as replace does; the writer is done after it",
+      "expect": {
+        "status": 200,
+        "json": {
+          "appended": [
+            "ok",
+            "ok"
+          ],
+          "before": {
+            "asOf": null,
+            "count": null,
+            "held": null
+          },
+          "result": {
+            "replaced": true,
+            "count": 3,
+            "sha256": "510e18b887380b4213cf3bfd6d883c3a79704fa2941b3544f351da458b534a09"
+          },
+          "after": "refused",
+          "again": "refused"
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/replace?stream=written&records=%5B%5B%22wc-a%22%2C1%5D%2C%5B%22wc-b%22%2C2%5D%2C%5B%22wc-c%22%2C3%5D%5D",
+      "says": "replace with the same records says the set is unchanged: the writer published exactly this set",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replaced": true,
+          "count": 3,
+          "sha256": "510e18b887380b4213cf3bfd6d883c3a79704fa2941b3544f351da458b534a09",
+          "unchanged": true
+        }
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/read?stream=written",
+      "says": "and reading it gives the records in id order",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"id\":\"wc-a\"",
+        "json": {
+          "next": null
+        }
+      }
+    }
+  ]
+}

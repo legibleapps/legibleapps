@@ -1,0 +1,24 @@
+{
+  "id": "storage-details",
+  "title": "Several statements give the last one's cursor; a read writes nothing; list options combine; a transaction nests",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/storage/details",
+      "says": "what the contract settles beyond the basics of SQL and kv",
+      "expect": {
+        "status": 200,
+        "json": {
+          "lastStatement": { "rows": [{ "k": 1, "v": "a" }, { "k": 2, "v": "b" }], "rowsWritten": 2 },
+          "readWritten": 0,
+          "returningWritten": 2,
+          "prefixStart": ["p/b", "p/c"],
+          "prefixEndReverse": ["p/b", "p/a"],
+          "nested": "inner threw: inner fails",
+          "afterNested": "outer"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "id": "files-and-fallback",
+  "title": "An app's files are served by path; / and a page path get the fallback; the rest is the app's",
+  "steps": [
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/index.html",
+      "says": "a file by its path",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "probe with files"
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/",
+      "says": "/ is not index.html: it gets the fallback",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "probe fallback page"
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/some/page",
+      "says": "so does a path with no file and no extension",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "probe fallback page"
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/some/../index.html",
+      "says": "a path is matched with its . and .. segments resolved, as sent, not only as a browser sends it",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "probe with files"
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/missing.js",
+      "says": "a path with an extension goes to the app",
+      "expect": {
+        "status": 404,
+        "bodyIncludes": "nothing at GET /missing.js"
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/api/nothing",
+      "says": "and so does anything under /api/",
+      "expect": {
+        "status": 404,
+        "bodyIncludes": "nothing at GET /api/nothing"
+      }
+    }
+  ]
+}

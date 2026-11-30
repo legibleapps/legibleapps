@@ -1,0 +1,20 @@
+{
+  "id": "storage-transaction-cpu-stop",
+  "title": "A transaction stopped at the CPU limit keeps nothing it wrote",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/together/write?forever&tx",
+      "says": "a request writes inside transactionSync, then never stops, and is stopped at the CPU limit",
+      "expect": { "status": 500 }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/together/read",
+      "says": "its first write was not kept",
+      "expect": { "status": 200, "json": { "same": true } }
+    }
+  ]
+}

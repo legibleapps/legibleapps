@@ -1,0 +1,32 @@
+{
+  "id": "schedule-status",
+  "title": "SCHEDULE.status gives an app the host's record of its schedule: its interval, next run, a run under way, and the last success and error",
+  "steps": [
+    { "app": "probe-job", "as": "alice", "path": "/spin?n=100000000",
+      "says": "the next job runs code for a while: about a second in V8, under the job's CPU limit in a slower engine", "expect": { "status": 200 } },
+    { "app": "probe-job", "as": "alice", "path": "/fail?set=0",
+      "says": "and succeeds", "expect": { "status": 200 } },
+    { "app": "probe-job", "as": "alice", "path": "/schedule",
+      "says": "the app reads its schedule: every day, the next run a time",
+      "expect": { "status": 200, "json": { "every": "1d" }, "bodyIncludes": "\"nextAt\":\"20" } },
+    { "action": "runSchedule", "app": "probe-job",
+      "says": "a run starts" },
+    { "app": "probe-job", "as": "alice", "path": "/schedule", "retrySeconds": 10,
+      "says": "while it runs, runningSince is a time",
+      "expect": { "status": 200, "bodyIncludes": "\"runningSince\":\"20" } },
+    { "app": "probe-job", "as": "alice", "path": "/schedule", "retrySeconds": 30,
+      "says": "once it ends, runningSince is null and lastSuccessAt a time",
+      "expect": { "status": 200, "json": { "runningSince": null }, "bodyIncludes": "\"lastSuccessAt\":\"20" } },
+    { "app": "probe-job", "as": "alice", "path": "/fail?set=1",
+      "says": "the next job throws", "expect": { "status": 200 } },
+    { "action": "runSchedule", "app": "probe-job",
+      "says": "another run starts" },
+    { "app": "probe-job", "as": "alice", "path": "/schedule", "retrySeconds": 30,
+      "says": "and its error is the app's to read, with when",
+      "expect": { "status": 200, "json": { "runningSince": null, "lastError": "probe-job told to fail" }, "bodyIncludes": "\"lastErrorAt\":\"20" } },
+    { "app": "probe-job", "as": "alice", "path": "/fail?set=0",
+      "says": "cleaning up", "expect": { "status": 200 } },
+    { "app": "probe-job", "as": "alice", "path": "/spin?n=0",
+      "says": "cleaning up", "expect": { "status": 200 } }
+  ]
+}

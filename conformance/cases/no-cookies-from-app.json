@@ -1,0 +1,18 @@
+{
+  "id": "no-cookies-from-app",
+  "title": "An app can't set a cookie",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/set-cookie",
+      "says": "its Set-Cookie is dropped",
+      "expect": {
+        "status": 200,
+        "headersAbsent": [
+          "set-cookie"
+        ]
+      }
+    }
+  ]
+}

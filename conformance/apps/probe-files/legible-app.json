@@ -1,0 +1,23 @@
+{
+  "id": "probe-files",
+  "title": "Conformance probe with files",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "limits": {
+    "cpuMs": 1000
+  },
+  "records": {
+    "emit": [
+      {
+        "type": "probe-note/v1",
+        "tier": "staff"
+      }
+    ],
+    "read": []
+  },
+  "assets": {
+    "dir": "web",
+    "fallback": "fallback.html"
+  }
+}
