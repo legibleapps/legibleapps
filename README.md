@@ -1,10 +1,19 @@
 # Legible Apps
 
-A specification for small web apps that run on a host someone else
-operates, and whose authority can be read before they run: what an app may
-do is declared in its manifest, what it can't do is the same for every app,
-which code ran is on every record it makes, who published it and who let it
-in are signed, and what it produces is [Legible Records](https://legiblerecords.org).
+Legible Apps is a specification for small web apps that run on a host
+someone else operates. It is written so that you can tell what an app is
+able to do before you let it run:
+
+- **The manifest declares what an app may do.** The record types it emits
+  and reads, the outside services it calls, its schedule and its limits are
+  all listed there, and the runtime refuses the rest.
+- **Every app is held to the same limits.** No app has a network connection
+  of its own, sees a credential, or reads another app's storage.
+- **Every record names the code that made it:** the app, its version and
+  the hash of its bundle.
+- **Releases are signed.** The publisher signs a release, and one of the
+  host's signers approves it before it runs.
+- **What an app produces is [Legible Records](https://legiblerecords.org).**
 
 **A draft, below version 1.** Names and rules may still change.
 
