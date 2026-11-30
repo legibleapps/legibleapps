@@ -2,6 +2,7 @@
 #   mise install         # Node
 #   mise run test        # npm ci, then this repository's tests
 #   mise run conformance # the suite against a runtime: CONFORMANCE_ADAPTER=… mise run conformance
+#   mise run publish-check # npm publish --dry-run, for each package
 
 [tools]
 node = "22"
@@ -21,3 +22,8 @@ run = "npm test"
 description = "The conformance cases against the runtime CONFORMANCE_ADAPTER names, as TAP"
 depends = ["setup"]
 run = "npm run conformance"
+
+[tasks.publish-check]
+description = "Rehearse publishing the three packages: what each would pack, at what version (nothing is sent)"
+depends = ["setup"]
+run = "npm publish --dry-run --workspaces"

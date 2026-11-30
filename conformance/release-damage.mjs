@@ -18,7 +18,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { Bundle, BundleBuilder, signBundle } from "@legiblerecords/legible";
-import { SCHEMA, packRelease } from "../cli/release.mjs";
+import { SCHEMA, packRelease } from "@legibleapps/cli/release.mjs";
 
 const [mode, input, out, other] = process.argv.slice(2);
 const MODES = ["unsigned", "tamper", "substitute", "bad-sig", "dup-manifest", "dotdot", "unlisted", "no-sbom"];

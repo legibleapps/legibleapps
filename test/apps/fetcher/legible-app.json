@@ -1,0 +1,11 @@
+{
+  "id": "fetcher",
+  "title": "Fetcher",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "signer",
+  "limits": { "cpuMs": 1000, "scheduledCpuMs": 30000 },
+  "schedule": { "every": "1h" },
+  "egress": [{ "credential": "vendor" }],
+  "streams": [{ "name": "alerts", "type": "org.example.vendor.alert", "version": 1 }]
+}

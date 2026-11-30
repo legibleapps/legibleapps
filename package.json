@@ -6,10 +6,12 @@
   "type": "module",
   "workspaces": [
     "sdk",
-    "cli"
+    "cli",
+    "conformance"
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "conformance": "node --test --test-reporter=tap conformance/run.test.mjs"
+    "conformance": "node --test --test-reporter=tap conformance/run.test.mjs",
+    "guarantees": "node scripts/guarantees.mjs"
   }
 }

@@ -1,0 +1,8 @@
+{
+  "id": "sbom-deps",
+  "title": "SBOM deps",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "limits": { "cpuMs": 1000 }
+}

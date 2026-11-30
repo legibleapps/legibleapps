@@ -15,3 +15,4 @@ jobs:
       # ties to its cases, the SDK, the CLI's own logic, the benchmark's checks.
       # Conformance runs in each runtime's repository, with its adapter.
       - run: mise run test
+      - run: mise run publish-check

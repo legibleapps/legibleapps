@@ -1,12 +1,25 @@
 {
   "name": "@legibleapps/cli",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Build, release, publish, check and run Legible Apps, and speak a host's own API.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/legibleapps/legibleapps.git",
+    "directory": "cli"
+  },
+  "homepage": "https://github.com/legibleapps/legibleapps/tree/main/cli#readme",
+  "bugs": "https://github.com/legibleapps/legibleapps/issues",
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "type": "module",
   "bin": {
-    "legible-app": "./legible-app.mjs"
+    "legible-app": "legible-app.mjs"
   },
   "files": [
     "*.mjs",
@@ -15,7 +28,7 @@
   ],
   "dependencies": {
     "@legiblerecords/legible": "0.4.0",
-    "@legibleapps/sdk": "0.0.0",
+    "@legibleapps/sdk": "0.1.0",
     "esbuild": "^0.25.0"
   }
 }

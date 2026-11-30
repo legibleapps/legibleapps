@@ -6,7 +6,7 @@
 // conformance/README.md says what a case and an adapter are. Each guarantee
 // the app contract marks "not yet a case" is reported too, as a TODO, so a
 // run says what it doesn't cover. A case of a runtime profile
-// (docs/runtime-profiles.md) runs only if the adapter claims the profile, and
+// (spec/runtime-profiles.md) runs only if the adapter claims the profile, and
 // is reported as not claimed otherwise.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -19,9 +19,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { generateKey } from "@legiblerecords/legible";
-import { buildApp } from "../cli/build.mjs";
-import { packRelease } from "../cli/release.mjs";
-import { readProfiles } from "./profiles.mjs";
+import { buildApp } from "@legibleapps/cli/build.mjs";
+import { packRelease } from "@legibleapps/cli/release.mjs";
+import { loadGuarantees } from "./profiles.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const APPS = ["probe", "probe-files", "probe-egress", "probe-job", "probe-memory"].map((a) => resolve(HERE, "apps", a));
@@ -52,15 +52,7 @@ const cases = readdirSync(resolve(HERE, "cases")).filter((f) => f.endsWith(".jso
 if (!process.env.CONFORMANCE_ADAPTER) throw new Error("set CONFORMANCE_ADAPTER to the runtime's adapter (README.md, An adapter)");
 const adapterPath = pathToFileURL(resolve(process.cwd(), process.env.CONFORMANCE_ADAPTER)).href;
 
-const PROFILES = readProfiles();
-
-// The guarantees docs/app-contract.md marks "not yet a case".
-function notYetCases() {
-  const contract = readFileSync(resolve(HERE, "../spec/app-contract.md"), "utf8");
-  const section = contract.split(/^## Guarantees$/m)[1]?.split(/^## /m)[0] ?? "";
-  return section.split("\n").filter((l) => l.startsWith("| ") && l.trim().endsWith("| *not yet a case* |"))
-    .map((l) => l.slice(2).split(" | ")[0].replace(/`/g, ""));
-}
+const { profiles: PROFILES, notYetCases: NOT_YET_CASES } = loadGuarantees();
 
 // A vendor for the egress cases: it answers any call with what it saw, and
 // whether a credential came with it. Never sees the app.
@@ -630,7 +622,7 @@ async function runStep(step, n, vars, running) {
 test("the runtime's profiles", () => {
   for (const [name, params] of Object.entries(claimed())) {
     const profile = PROFILES.get(name);
-    assert.ok(profile, `the adapter claims ${name}, which docs/runtime-profiles.md doesn't define (it defines ${[...PROFILES.keys()].join(", ")})`);
+    assert.ok(profile, `the adapter claims ${name}, which spec/runtime-profiles.md doesn't define (it defines ${[...PROFILES.keys()].join(", ")})`);
     assert.equal(typeof params, "object", `${name}: its parameters are an object`);
     for (const p of profile.params) {
       const min = profile.min[p];
@@ -689,7 +681,7 @@ for (const c of cases) {
   });
 }
 
-for (const g of notYetCases()) test(`not yet a case: ${g}`, { todo: "no conformance case checks this yet" }, () => {});
+for (const g of NOT_YET_CASES) test(`not yet a case: ${g}`, { todo: "no conformance case checks this yet" }, () => {});
 // A claimed profile's guarantees checked by review, not by a case, are
 // reported as such: declared by the runtime, never passed.
 for (const [name, profile] of PROFILES) {

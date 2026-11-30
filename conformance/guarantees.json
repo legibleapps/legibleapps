@@ -1,0 +1,331 @@
+{
+  "notYetCases": [
+    "An actor token lasts at most five minutes, even while its request runs"
+  ],
+  "profiles": {
+    "memory-limit/1": {
+      "with": [],
+      "params": [
+        "memoryMb"
+      ],
+      "min": {
+        "memoryMb": 1
+      },
+      "guarantees": [
+        {
+          "text": "A request that holds more than `memoryMb`, in objects or in `ArrayBuffer`s, is stopped with an error before it holds twice it, promptly, and the app's next request is served",
+          "cell": "[memory-limit-request](../conformance/cases/memory-limit-request.json)",
+          "cases": [
+            "memory-limit-request"
+          ]
+        },
+        {
+          "text": "The limit is the app's: a request holding half of `memoryMb` is answered, and still is after another was stopped, which held nothing afterwards",
+          "cell": "[memory-limit-within](../conformance/cases/memory-limit-within.json)",
+          "cases": [
+            "memory-limit-within"
+          ]
+        },
+        {
+          "text": "An app stopped at its limit takes no other app with it: another app answers at once, while it goes over and after",
+          "cell": "[memory-limit-others](../conformance/cases/memory-limit-others.json)",
+          "cases": [
+            "memory-limit-others"
+          ]
+        },
+        {
+          "text": "A `transactionSync` stopped at the limit commits nothing",
+          "cell": "[memory-limit-transaction](../conformance/cases/memory-limit-transaction.json)",
+          "cases": [
+            "memory-limit-transaction"
+          ]
+        },
+        {
+          "text": "A job that holds more than `memoryMb` is stopped before it holds twice it, and the app's requests are still answered",
+          "cell": "[memory-limit-job](../conformance/cases/memory-limit-job.json)",
+          "cases": [
+            "memory-limit-job"
+          ]
+        }
+      ]
+    },
+    "access-log/1": {
+      "with": [],
+      "params": [
+        "retentionDays"
+      ],
+      "min": {
+        "retentionDays": 1
+      },
+      "guarantees": [
+        {
+          "text": "A request to an app is an entry: who, the app, the method, the path and the status; never the query string or the body",
+          "cell": "[access-log-requests](../conformance/cases/access-log-requests.json)",
+          "cases": [
+            "access-log-requests"
+          ]
+        },
+        {
+          "text": "A replaced or removed record is an entry: who, the app, and the record's type and key; never its contents",
+          "cell": "[access-log-records](../conformance/cases/access-log-records.json)",
+          "cases": [
+            "access-log-records"
+          ]
+        },
+        {
+          "text": "Signing in is an entry naming the person",
+          "cell": "[access-log-sign-in](../conformance/cases/access-log-sign-in.json)",
+          "cases": [
+            "access-log-sign-in"
+          ]
+        },
+        {
+          "text": "A failed sign-in is an entry, naming nobody",
+          "cell": "*not yet a case*",
+          "cases": []
+        },
+        {
+          "text": "Reading the log is itself an entry, an `export`",
+          "cell": "[access-log-export-logged](../conformance/cases/access-log-export-logged.json)",
+          "cases": [
+            "access-log-export-logged"
+          ]
+        },
+        {
+          "text": "Only a signer reads the log through the export",
+          "cell": "[access-log-signers-only](../conformance/cases/access-log-signers-only.json)",
+          "cases": [
+            "access-log-signers-only"
+          ]
+        },
+        {
+          "text": "The export is as above: pages by `after` and `limit`, filters by `kind` and `since`, refuses a cursor or a duration it can't read, and each entry has the fields above",
+          "cell": "[access-log-export-form](../conformance/cases/access-log-export-form.json)",
+          "cases": [
+            "access-log-export-form"
+          ]
+        },
+        {
+          "text": "An entry is kept at least `retentionDays`",
+          "cell": "*not yet a case*",
+          "cases": []
+        },
+        {
+          "text": "A failed write to the log never fails the request that made it",
+          "cell": "*not yet a case*",
+          "cases": []
+        }
+      ]
+    },
+    "streams-bounded/1": {
+      "with": [
+        "memory-limit/1"
+      ],
+      "params": [
+        "headroomMb"
+      ],
+      "min": {
+        "headroomMb": 1
+      },
+      "guarantees": [
+        {
+          "text": "A job holding all but `headroomMb` of `memoryMb` publishes a set of almost 16 MiB through a writer, 1,000 records an append, and the writer commits it whole",
+          "cell": "[streams-bounded-writer](../conformance/cases/streams-bounded-writer.json)",
+          "cases": [
+            "streams-bounded-writer"
+          ]
+        }
+      ]
+    },
+    "durability/1": {
+      "with": [],
+      "params": [],
+      "min": {},
+      "guarantees": [
+        {
+          "text": "A write that was answered survives a crash: an app's own storage (key-value and SQL), `STATE`, a record, and a stream's set",
+          "cell": "[durability-answered-writes](../conformance/cases/durability-answered-writes.json)",
+          "cases": [
+            "durability-answered-writes"
+          ]
+        },
+        {
+          "text": "Writes with no `await` between them survive a crash together, or not at all",
+          "cell": "[durability-writes-together](../conformance/cases/durability-writes-together.json)",
+          "cases": [
+            "durability-writes-together"
+          ]
+        },
+        {
+          "text": "A crash includes power lost: an answered write is on disk (flushed, not only handed to the operating system) before the answer",
+          "cell": "*not yet a case*",
+          "cases": []
+        }
+      ]
+    },
+    "sealed-secrets/1": {
+      "with": [],
+      "params": [],
+      "min": {},
+      "guarantees": [
+        {
+          "text": "A credential's secret is nowhere in what the runtime keeps, as text, base64, base64url or hex, after it was set and used",
+          "cell": "[sealed-secrets-not-at-rest](../conformance/cases/sealed-secrets-not-at-rest.json)",
+          "cases": [
+            "sealed-secrets-not-at-rest"
+          ]
+        },
+        {
+          "text": "A credential's secret is nowhere in what the runtime logs, in the same forms",
+          "cell": "[sealed-secrets-not-in-logs](../conformance/cases/sealed-secrets-not-in-logs.json)",
+          "cases": [
+            "sealed-secrets-not-in-logs"
+          ]
+        },
+        {
+          "text": "Each call out is logged: its credential's name, the app, the method, the path and the status; never its query, a header or a body",
+          "cell": "[sealed-secrets-calls-logged](../conformance/cases/sealed-secrets-calls-logged.json)",
+          "cases": [
+            "sealed-secrets-calls-logged"
+          ]
+        },
+        {
+          "text": "A secret reaches the runtime only sealed: on the machine of whoever sets it, to the host's sealing key. On the node only the signer holds that key: a process of its own, running as an operating-system user of its own, whose key file no other process's user can read. The operator keeps it off the node too, to rebuild. (A runtime run for development by one person is exempt from the separate user.)",
+          "cell": "*by review*",
+          "cases": []
+        },
+        {
+          "text": "The plain value is opened only to be used (a call, a token request), by the process that uses it, and kept only in that process's memory. A credential apps' calls use is never, plain, in a process that runs app code: a sandbox around the apps isn't enough, since an escape from it would reach every token",
+          "cell": "*by review*",
+          "cases": []
+        },
+        {
+          "text": "No answer the runtime gives carries a secret, in the same forms: an app's call, `EGRESS.settings`, and the host's own list of credentials where it has one (the app's view of a call is also the app contract's: egress-rules)",
+          "cell": "[sealed-secrets-not-in-answers](../conformance/cases/sealed-secrets-not-in-answers.json)",
+          "cases": [
+            "sealed-secrets-not-in-answers"
+          ]
+        }
+      ]
+    },
+    "releases/1": {
+      "with": [],
+      "params": [],
+      "min": {},
+      "guarantees": [
+        {
+          "text": "Only a signer pins a publisher's keys. A release is taken only if its bundle verifies and a key a signer pinned for its publisher signed it; an unsigned, changed or unpinned one is refused, and nothing of it is kept",
+          "cell": "[releases-signed-only](../conformance/cases/releases-signed-only.json)",
+          "cases": [
+            "releases-signed-only"
+          ]
+        },
+        {
+          "text": "Nothing from a release runs or is served until a signer approves it from its page: its app's hostname is no app's until then, staff can't approve it, and neither can a page on another origin",
+          "cell": "[releases-pending-until-approved](../conformance/cases/releases-pending-until-approved.json)",
+          "cases": [
+            "releases-pending-until-approved"
+          ]
+        },
+        {
+          "text": "An approval is an `app-approval/v1` record, signed as the signer who approved, from the runtime itself (`provenance.app` `host`), whose body names the `app`, `publisher`, `sequence` and `bundleHash`. Its signature verifies against the host's key set, as the app contract's § Records says of every record",
+          "cell": "[releases-approval-record](../conformance/cases/releases-approval-record.json)",
+          "cases": [
+            "releases-approval-record"
+          ]
+        },
+        {
+          "text": "A release's sequence and its app's `version` must rise above what is installed when it is uploaded; installing a release supersedes every pending release of that app with a lower sequence, and its app's `version` must still rise when it is approved; a release of an app installed from another publisher is refused",
+          "cell": "[releases-rising](../conformance/cases/releases-rising.json)",
+          "cases": [
+            "releases-rising"
+          ]
+        },
+        {
+          "text": "An approval from a page shown while another app was installed than now is refused, and nothing changes; from the page shown again, it is approved",
+          "cell": "[releases-page-binding](../conformance/cases/releases-page-binding.json)",
+          "cases": [
+            "releases-page-binding"
+          ]
+        },
+        {
+          "text": "An app installed from a release is replaced only by another approved release: a deploy over it is refused, with a message that includes `install a release`",
+          "cell": "[releases-bound](../conformance/cases/releases-bound.json)",
+          "cases": [
+            "releases-bound"
+          ]
+        }
+      ]
+    },
+    "node-loss/1": {
+      "with": [],
+      "params": [
+        "lossSeconds"
+      ],
+      "min": {
+        "lossSeconds": 0
+      },
+      "guarantees": [
+        {
+          "text": "A write answered `lossSeconds` or more before the node is lost comes back: an app's own storage (key-value and SQL), `STATE`, a record, a stream's set; and the apps are installed and answer",
+          "cell": "[node-loss-answered-writes](../conformance/cases/node-loss-answered-writes.json)",
+          "cases": [
+            "node-loss-answered-writes"
+          ]
+        },
+        {
+          "text": "People sign in again after the loss; sessions from before it may be lost",
+          "cell": "[node-loss-answered-writes](../conformance/cases/node-loss-answered-writes.json)",
+          "cases": [
+            "node-loss-answered-writes"
+          ]
+        },
+        {
+          "text": "A record signed before the loss still verifies against the host's key set after it",
+          "cell": "*not yet a case*",
+          "cases": []
+        }
+      ]
+    },
+    "offnode-encrypted/1": {
+      "with": [
+        "node-loss/1"
+      ],
+      "params": [],
+      "min": {},
+      "guarantees": [
+        {
+          "text": "Nothing an app stored is readable in the off-node copy, as text, base64, base64url or hex, and no object's name carries an app's id",
+          "cell": "[offnode-encrypted-unreadable](../conformance/cases/offnode-encrypted-unreadable.json)",
+          "cases": [
+            "offnode-encrypted-unreadable"
+          ]
+        },
+        {
+          "text": "A copy with a byte of an object changed is never served from: reading what it held fails, or gives what was written",
+          "cell": "[offnode-encrypted-flip](../conformance/cases/offnode-encrypted-flip.json)",
+          "cases": [
+            "offnode-encrypted-flip"
+          ]
+        },
+        {
+          "text": "A copy with an older object put in place of a newer is never served from as if current",
+          "cell": "[offnode-encrypted-substitute](../conformance/cases/offnode-encrypted-substitute.json)",
+          "cases": [
+            "offnode-encrypted-substitute"
+          ]
+        },
+        {
+          "text": "The key that opens the copy is never readable with it: it may be stored there only sealed to a key that isn't (the host's sealing key, which the operator keeps)",
+          "cell": "*by review*",
+          "cases": []
+        },
+        {
+          "text": "The cipher is authenticated, with a fresh nonce per object, or per chunk derived from it; a standard construction, named where the runtime documents its format",
+          "cell": "*by review*",
+          "cases": []
+        }
+      ]
+    }
+  }
+}
