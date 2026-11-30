@@ -94,6 +94,27 @@ An app is a bundle: one ES module, its manifest, and optionally static files.
   module apart, with nothing in its `env`: its top-level code runs then, and
   should do nothing but define.
 
+For example, an app that echoes each message back:
+
+```js
+import { LegibleApp } from "legible:app";
+
+export class App extends LegibleApp {
+  async fetch(request) {
+    if ((request.headers.get("upgrade") ?? "").toLowerCase() !== "websocket") {
+      return new Response("not a WebSocket handshake", { status: 426 });
+    }
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage(ws, message) {
+    ws.send(message);
+  }
+}
+```
+
 ## A request
 
 An app is at the root of its own hostname, `<id>.<host's hostname>`. The
@@ -216,6 +237,41 @@ runtime's own: an app that must run anywhere catches inside `fn`.
 
 **Writes are committed as they are made;** no other request runs between
 two with no `await` between them (§ An app).
+
+For example, an app that keeps notes in a table and a count of them in
+`kv`:
+
+```js
+import { LegibleApp } from "legible:app";
+
+export class App extends LegibleApp {
+  constructor(ctx, env) {
+    super(ctx, env);
+    // SQL is synchronous: the table is there before the first request.
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS notes (
+      id INTEGER PRIMARY KEY, body TEXT NOT NULL, created TEXT NOT NULL)`);
+  }
+
+  async fetch(request) {
+    const { sql, kv } = this.ctx.storage;
+    if (request.method === "POST") {
+      const { body } = await request.json(); // await before, never inside
+      // The note and the count land together, or neither does.
+      const id = this.ctx.storage.transactionSync(() => {
+        const row = sql.exec(
+          "INSERT INTO notes (body, created) VALUES (?, ?) RETURNING id",
+          String(body), new Date().toISOString(),
+        ).one();
+        kv.put("notes/count", (kv.get("notes/count") ?? 0) + 1);
+        return row.id;
+      });
+      return Response.json({ id }, { status: 201 });
+    }
+    const notes = sql.exec("SELECT id, body, created FROM notes ORDER BY id DESC LIMIT 20").toArray();
+    return Response.json({ count: kv.get("notes/count") ?? 0, notes });
+  }
+}
+```
 
 **Not available:** an app can't set alarms (`setAlarm` throws;
 use `schedule`), and the promise-based storage API (`storage.get`, `put`,
