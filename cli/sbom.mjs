@@ -9,7 +9,6 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
-const REPO_PURL = "pkg:github/monorail-tech/outposts";
 
 // The package a real path is inside: the last node_modules/<name> or
 // node_modules/@scope/<name>, and that package's folder. Null for anything else.
@@ -80,9 +79,9 @@ export function versionIn(root) {
 const labelOf = (input) => input.replace(/^outpost:/, "");
 
 // A package's label: node_modules/..., maybe after the tree it came from
-// (outposts/, or app/ and a ^/ per folder above the app). Anything else under
-// outposts/ is this repository's own code.
-const isPackageLabel = (label) => /^(?:outposts\/|app\/(?:\^\/)*)?node_modules\//.test(label);
+// (source/, or app/ and a ^/ per folder above the app). Anything else under
+// source/ is code built from the checkout the CLI is in.
+const isPackageLabel = (label) => /^(?:source\/|app\/(?:\^\/)*)?node_modules\//.test(label);
 
 export const byPurl = (a, b) => (a.purl < b.purl ? -1 : a.purl > b.purl ? 1 : 0);
 
@@ -91,13 +90,13 @@ export const byPurl = (a, b) => (a.purl < b.purl ? -1 : a.purl > b.purl ? 1 : 0)
 export function codeComponents(metafile, realOf) {
   const byRef = new Map();
   const notices = new Map();
-  const outposts = [];
+  const source = [];
   for (const output of Object.values(metafile.outputs)) {
     for (const [input, info] of Object.entries(output.inputs)) {
       if (!(info.bytesInOutput > 0)) continue;
       const label = labelOf(input);
       const pkgLabel = isPackageLabel(label);
-      if (!pkgLabel && label.startsWith("outposts/")) outposts.push(label);
+      if (!pkgLabel && label.startsWith("source/")) source.push(label);
       if (!pkgLabel || !realOf.has(label)) continue;
       const pkg = packageOf(realOf.get(label));
       if (!pkg) continue;
@@ -110,7 +109,7 @@ export function codeComponents(metafile, realOf) {
   }
   return {
     components: [...byRef.values()].sort(byPurl),
-    outposts: [...new Set(outposts)].sort(),
+    source: [...new Set(source)].sort(),
     notices: [...notices.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, n]) => n),
   };
 }
@@ -119,23 +118,14 @@ function git(repoDir, ...args) {
   return execFileSync("git", ["-C", repoDir, ...args], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" }).trim();
 }
 
-// The repository's commit, when repoDir is a git checkout of its own with no
-// changes in the code that gets built; otherwise "unknown".
-export function repoVersion(repoDir) {
-  try {
-    if (realpathSync(git(repoDir, "rev-parse", "--show-toplevel")) !== realpathSync(repoDir)) return "unknown";
-    if (git(repoDir, "status", "--porcelain", "--", "legibleapps/sdk", "legibleapps/cli", "platform") !== "") return "unknown";
-    return git(repoDir, "rev-parse", "HEAD") || "unknown";
-  } catch {
-    return "unknown";
-  }
-}
 
-// This repository as one component, with a hash of the shipped files that says
-// exactly which SDK code it was, wherever the build ran. Each label and each
-// file's bytes go in preceded by its byte length in decimal and a NUL, so no
-// two lists of files hash the same bytes.
-export function outpostsComponent(labels, realOf, repoDir) {
+// Code built from a checkout rather than installed (the SDK beside the CLI)
+// as one component: the package its files belong to, by the package.json
+// nearest above them, with a hash of the shipped files that says exactly
+// which code it was, wherever the build ran. Each label and each file's bytes
+// go in preceded by its byte length in decimal and a NUL, so no two lists of
+// files hash the same bytes.
+export function sourceComponent(labels, realOf) {
   const hash = createHash("sha256");
   const part = (bytes) => {
     hash.update(`${bytes.length}\0`);
@@ -145,12 +135,23 @@ export function outpostsComponent(labels, realOf, repoDir) {
     part(Buffer.from(label, "utf8"));
     part(readFileSync(realOf.get(label)));
   }
-  const version = repoVersion(repoDir);
-  const purl = version === "unknown" ? REPO_PURL : `${REPO_PURL}@${version}`;
+  const pkg = nearestPackage(realOf.get(labels[0]));
+  const base = pkg ? npmComponent(pkg.name, pkg.version) : { type: "library", name: "source", version: "unknown", "bom-ref": "source" };
   return {
-    type: "library", name: "outposts", version, purl, "bom-ref": purl,
-    properties: [{ name: "outposts:sha256", value: hash.digest("hex") }],
+    ...base,
+    properties: [{ name: "legibleapps:built-from", value: "source" }, { name: "legibleapps:sha256", value: hash.digest("hex") }],
   };
+}
+
+// The name and version in the package.json nearest above a file, or null.
+function nearestPackage(file) {
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
+    try {
+      const { name, version } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+      if (typeof name === "string" && name) return { name, version: typeof version === "string" && version ? version : "unknown" };
+    } catch { /* none here */ }
+    if (dirname(dir) === dir) return null;
+  }
 }
 
 // The packages a source map names: its sources, relative to the map file (and
@@ -228,7 +229,7 @@ function lockfileComponents(appDir) {
   const lock = JSON.parse(readFileSync(file, "utf8"));
   const found = [];
   const add = (name, version) =>
-    found.push({ ...npmComponent(name, version), properties: [{ name: "outposts:found-by", value: "lockfile" }] });
+    found.push({ ...npmComponent(name, version), properties: [{ name: "legibleapps:found-by", value: "lockfile" }] });
   for (const [key, info] of Object.entries(lock.packages ?? {})) {
     // No version: the root, or a workspace link. Skipped.
     if (!key.includes("node_modules/") || info?.dev === true || typeof info?.version !== "string") continue;
@@ -281,9 +282,9 @@ export function makeSbom({ app, components, staticFiles, tool }) {
     specVersion: "1.6",
     version: 1,
     metadata: {
-      tools: { components: [{ type: "application", name: "outpost build", version: tool.version }] },
+      tools: { components: [{ type: "application", name: "@legibleapps/cli", version: tool.version }] },
       component: { type: "application", name: app.id, version: String(app.version), "bom-ref": "app" },
-      properties: [{ name: "outposts:static-files", value: staticFiles }],
+      properties: [{ name: "legibleapps:static-files", value: staticFiles }],
     },
     components: sorted,
   };

@@ -270,7 +270,11 @@ with the publisher's key, as the CLI's `release` packs one
 (`cli/release.mjs`): the app's bundle (the app contract's § The bundle and
 its hash) and its static files as attachments, and a `software-release`
 record naming the app (`product`), a whole-number `sequence` and the
-release's text. The runner packs the cases' releases itself, so a runtime
+release's text. The record's `platform` is `{ "name": "legible-app",
+"contract": 1 }`, and a runtime refuses a release for another platform or
+contract; its `artifact` is the bundle, with the media type
+`application/vnd.legibleapps.app+json`, and a fixture the release carries
+has `application/vnd.legibleapps.fixture+json`. The runner packs the cases' releases itself, so a runtime
 needs no tooling of its own. The record also names an `sbom` attachment
 (CycloneDX, from the CLI's `build`); the reference runtime refuses a release
 without one, and checks it against OSV for the approval page. That is
