@@ -1,0 +1,19 @@
+{
+  "id": "storage-database-size",
+  "title": "sql.databaseSize is the database's size in bytes, and grows as it is written",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/storage/database-size",
+      "says": "a whole number of bytes, larger after 64 KiB is written",
+      "expect": {
+        "status": 200,
+        "json": {
+          "bytes": true,
+          "grew": true
+        }
+      }
+    }
+  ]
+}

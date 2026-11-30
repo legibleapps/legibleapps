@@ -1,0 +1,104 @@
+{
+  "id": "websocket-close",
+  "title": "webSocketClose gets the code and reason of a close, and a closed socket leaves getWebSockets; an app's close sends its code and reason",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "socket": "client-closes",
+      "open": "/ws/room?tag=close&name=client-closes",
+      "says": "a socket the client will close",
+      "expect": {
+        "status": 101
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "socket": "app-closes",
+      "open": "/ws/room?tag=close&name=app-closes",
+      "says": "a socket the app will close",
+      "expect": {
+        "status": 101
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/ws/sockets?tag=close",
+      "says": "both open",
+      "expect": {
+        "status": 200,
+        "json": {
+          "names": [
+            "app-closes",
+            "client-closes"
+          ]
+        }
+      }
+    },
+    {
+      "socket": "client-closes",
+      "close": 4000,
+      "reason": "bye",
+      "says": "the client closes with 4000 and a reason"
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/ws/closed?name=client-closes",
+      "says": "webSocketClose was called with them",
+      "expect": {
+        "status": 200,
+        "json": {
+          "code": 4000,
+          "reason": "bye"
+        }
+      },
+      "retrySeconds": 5
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/ws/sockets?tag=close",
+      "says": "it is no longer listed",
+      "expect": {
+        "status": 200,
+        "json": {
+          "names": [
+            "app-closes"
+          ]
+        }
+      },
+      "retrySeconds": 5
+    },
+    {
+      "socket": "app-closes",
+      "send": "/close",
+      "says": "the app closes the other with ws.close(4001, \"closed by the app\")"
+    },
+    {
+      "socket": "app-closes",
+      "receive": {
+        "closed": {
+          "code": 4001,
+          "reason": "closed by the app"
+        }
+      },
+      "says": "the client gets that code and reason"
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/ws/sockets?tag=close",
+      "says": "neither is listed",
+      "expect": {
+        "status": 200,
+        "json": {
+          "names": []
+        }
+      },
+      "retrySeconds": 5
+    }
+  ]
+}

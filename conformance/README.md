@@ -32,7 +32,7 @@ fails rather than being skipped.
 | Path | What it is |
 |---|---|
 | `cases/<id>.json` | One case per file, named for its id |
-| `apps/probe` | A staff app with no files and a daily job: it serves a page with a form, reports what reached it, tries what the runtime must refuse, hands out and keeps its own actor token, keeps records by key, accepts WebSockets, waits on another request or a timer, runs past its CPU limit, and exercises its storage (key-value, transactions, the SQL cursor, refused SQL, `blockConcurrencyWhile` waiting on a call to the runtime) |
+| `apps/probe` | A staff app with no files and a daily job: it serves a page with a form, reports what reached it, tries what the runtime must refuse, hands out and keeps its own actor token, keeps records by key, accepts WebSockets (with tags and attachments, sending to them from a request or another socket, binary messages, closes from either end), waits on another request or a timer, runs past its CPU limit, hands work to `waitUntil`, and exercises its storage (key-value, transactions, the SQL cursor and its iteration, the database's size, alarms refused, refused SQL, `blockConcurrencyWhile` waiting on a call to the runtime) |
 | `apps/probe-files` | A staff app with static files, for the policies an app with files gets; it also tries to sign with a token it's given |
 | `apps/probe-egress` | A staff app that declares one credential and streams of two types of its own, with their schemas: `observations` and `copies`, which several cases share, and one stream for each case that needs its own (`results`, `pages`, `written`, `w-refused`, `w-later` and the rest). It publishes through `replace` and through writers |
 | `apps/probe-job` | A staff app with a daily scheduled job (its module's default export): the job keeps what it was given in `STATE` and can run code without awaiting for a while; `App` reads that back, counts in memory, and exercises `STATE` |
@@ -142,6 +142,19 @@ runs, whatever headers it was sent.
 Without Playwright installed, a case with a browser step is skipped, and
 says so.
 
+A step with `socket` opens a WebSocket under that name, or uses one an
+earlier step of the case opened. The runner speaks the protocol itself, on
+the stream the adapter's `upgrade` gives; a case's sockets are closed when it
+ends. Each step does one thing:
+
+| Field | Meaning |
+|---|---|
+| `open` | The path to open, at `app`'s hostname, as a page of the app's own would: with the app's origin as `Origin`, signed in as `as`. `headers` adds or replaces headers; `expect` is checked against the handshake's answer, as a request's is (an accepted handshake is `101`) |
+| `send` | A text message to send (placeholders as in `path`) |
+| `sendBinary` | A binary message to send, as hex |
+| `close` | Close the socket with this code, and `reason` |
+| `receive` | Wait for the next thing the socket gets (`timeoutMs`, default 5000) and check it: `text`, exactly this text; `json`, JSON text with each top-level key named equal to this; `binary`, these bytes as hex; `closed`, the socket closed with each of `code` and `reason` named |
+
 A step with `action` asks the runtime to do something a person or a clock
 would, rather than answering a request:
 
@@ -222,6 +235,7 @@ runtime running with those apps installed, and returns the members below.
 | `url(app)` | The origin of an app's hostname, or of the host's for `null` |
 | `session(person, app)` | Signs `person` (`{ sub, name, tier }`) in, and returns the `Cookie` header a browser would then send to that app (or to the host, for `null`) |
 | `request(url, { method, headers, body })` | Makes one request (`body` a string, or bytes for a release), following no redirects, with the path exactly as the URL has it (`.` and `..` segments not resolved), and returns `{ status, headers, body }`, with header names in lowercase; an accepted WebSocket handshake is `101` |
+| `upgrade(url, { headers })` | *Optional, for socket steps.* Makes a WebSocket handshake as `request` makes a request, and returns `{ status, headers, socket, head }`: for an accepted handshake (`101`), `socket` is the connection's stream after it and `head` any bytes that came with the answer; otherwise as `request` returns, with no `socket` |
 | `runSchedule(app)` | *Optional.* Starts the app's job now. It resolves once the run has started, whether or not the run then succeeds: a case reads what the job did from the app |
 | `setCredential({ name, host, auth, token, clientId, clientSecret, tokenPath, appId, installationId, privateKey, allow, rate, apps })` | *Optional.* Sets an egress credential as a signer would, of any of the three kinds above |
 | `install(appDir, bundle)` | *Optional.* Deploys the app (its folder, and the same app built), and returns `{ installed, message }` |

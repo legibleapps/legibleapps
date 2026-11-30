@@ -1,0 +1,53 @@
+{
+  "id": "storage-cursor-iterate",
+  "title": "An SQL cursor is an iterator of row objects, and says at least how many rows it read",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/storage/cursor-iterate",
+      "says": "for...of and next() give each row once, then done; rowsRead is at least the rows returned",
+      "expect": {
+        "status": 200,
+        "json": {
+          "forOf": [
+            {
+              "k": 1,
+              "v": "a"
+            },
+            {
+              "k": 2,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "c"
+            }
+          ],
+          "next": [
+            {
+              "done": false,
+              "value": {
+                "k": 1
+              }
+            },
+            {
+              "done": false,
+              "value": {
+                "k": 2
+              }
+            },
+            {
+              "done": false,
+              "value": {
+                "k": 3
+              }
+            }
+          ],
+          "end": true,
+          "rowsRead": true
+        }
+      }
+    }
+  ]
+}

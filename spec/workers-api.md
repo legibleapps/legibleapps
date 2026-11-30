@@ -21,7 +21,8 @@ run time.
   refuses any other that it can't bundle, `cloudflare:*` among them.
 - `App` has `this.ctx` and `this.env` as a Durable Object does.
 - Methods the runtime calls: `fetch(request)`; `scheduled(info)` for an app
-  with a schedule; `webSocketMessage(ws, message)` for an app that accepts
+  with a schedule; `webSocketMessage(ws, message)` and
+  `webSocketClose(ws, code, reason, wasClean)` for an app that accepts
   WebSockets (only the conformance probe today).
 
 ## `this.ctx`
@@ -30,10 +31,13 @@ run time.
 |---|---|---|
 | `this.ctx.storage.sql.exec(query, ...bindings)` and its cursor's `.toArray()` | aikido, socket, github, the probe | In the contract (§ Storage) |
 | The cursor's `.one()`, `.raw()`, `.columnNames`, `.rowsWritten`; `transactionSync`; `blockConcurrencyWhile`; `storage.kv` | the probe; an app's `storage.kv`, and writes with no `await` between them committed together, are relied on| In the contract (§ Storage), each with a conformance case |
-| `this.ctx.acceptWebSocket(ws)` | the probe | In the contract (§ An app) |
-| `this.ctx.getWebSockets()` | nothing yet | Works on celld; not in the contract. Needed when an app broadcasts to everyone connected, such as a live presenter screen |
-| `storage.setAlarm` | nothing | **Not available:** celld runs apps as facets, which can't set alarms. An app's timing comes from `schedule` |
-| The promise-based `storage.get`/`put`/`list`, `deleteAll`, `waitUntil` | nothing | Work on celld; not in the contract |
+| `this.ctx.acceptWebSocket(ws, tags)`, `getWebSockets(tag)`, `getTags(ws)`; a socket's `send` (text and binary), `close(code, reason)`, `serializeAttachment`, `deserializeAttachment`; `webSocketClose` | the probe | In the contract (§ WebSockets), each with a conformance case. `getWebSockets` is what an app broadcasts with, to everyone connected, such as a live presenter screen |
+| The cursor as an iterator (`next()`, `for...of`), `.rowsRead`; `sql.databaseSize` | the probe | In the contract (§ Storage), with conformance cases. `rowsRead` is only promised to be at least the rows returned |
+| `this.ctx.waitUntil` | the probe | In the contract (§ Storage), with a conformance case |
+| `storage.setAlarm`, `getAlarm` | the probe | **Not available:** celld runs apps as facets, which can't set alarms; `setAlarm` throws and `getAlarm` gives `null` (in the contract, with a case). An app's timing comes from `schedule` |
+| A socket's `accept()` and `addEventListener`; `webSocketError` | nothing | Not in the contract. The first two work on celld and the Rust runtime; `webSocketError` only on celld |
+| `this.ctx.id`, `this.ctx.abort()` | nothing | Not in the contract: what `id` names, and what `abort` does to the instance, differ between runtimes |
+| The promise-based `storage.get`/`put`/`list`, `deleteAll` | nothing | Work on celld; not in the contract, and not on the Rust runtime |
 | Point-in-time recovery bookmarks | nothing | Not on celld |
 
 ## Globals

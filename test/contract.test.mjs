@@ -97,6 +97,26 @@ test("every case is well formed", () => {
         assert.ok(c.steps.some((o) => o.background === s.await), `${f}: awaits "${s.await}", which no step runs in the background`);
         continue;
       }
+      // A socket step (conformance/README.md § A case): open one, or send,
+      // close or receive on one an earlier step opened.
+      if (s.socket !== undefined) {
+        const does = ["open", "send", "sendBinary", "close", "receive"].filter((k) => s[k] !== undefined);
+        assert.equal(does.length, 1, `${f}: a socket step does one of open, send, sendBinary, close and receive`);
+        if (s.open !== undefined) {
+          assert.ok(typeof s.open === "string" && s.open.startsWith("/"), `${f}: a socket opens a path`);
+          assert.ok(s.expect && Object.keys(s.expect).length, `${f}: every socket it opens expects something`);
+        } else {
+          const at = c.steps.indexOf(s);
+          assert.ok(c.steps.slice(0, at).some((o) => o.socket === s.socket && o.open !== undefined), `${f}: socket "${s.socket}" is used before a step opens it`);
+        }
+        if (s.sendBinary !== undefined) assert.match(s.sendBinary, /^([0-9a-f]{2})+$/, `${f}: sendBinary is hex`);
+        if (s.close !== undefined) assert.ok(Number.isInteger(s.close) && s.close >= 1000 && s.close < 5000, `${f}: a close code is 1000 to 4999`);
+        if (s.receive !== undefined) {
+          const kinds = ["text", "json", "binary", "closed"].filter((k) => s.receive[k] !== undefined);
+          assert.equal(kinds.length, 1, `${f}: a receive expects one of text, json, binary and closed`);
+        }
+        continue;
+      }
       if (s.action !== undefined) {
         assert.ok(["runSchedule", "setCredential", "install", "crash", "loseNode", "scanAtRest", "scanLogs", "scanAnswers", "scanOffNode", "tamperOffNode"].includes(s.action), `${f}: no action "${s.action}"`);
         continue;

@@ -10,7 +10,7 @@
 // is reported as not claimed otherwise.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash, createPublicKey, generateKeyPairSync, verify } from "node:crypto";
+import { createHash, createPublicKey, generateKeyPairSync, randomBytes, verify } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -531,8 +531,147 @@ async function runBrowserStep(step, n, vars) {
   }
 }
 
+// A WebSocket the runner speaks itself (RFC 6455, client side), over the
+// stream the adapter's upgrade() gives once the handshake is answered 101.
+// Frames it sends are masked; frames it gets are taken whole, continuation
+// frames joined. A ping is answered; a close is answered once.
+class Socket {
+  constructor(stream, head) {
+    this.stream = stream;
+    this.buffer = Buffer.alloc(0);
+    this.parts = [];
+    this.queue = [];
+    this.waiting = [];
+    this.closed = null;
+    stream.setTimeout?.(0);
+    stream.on("data", (b) => this.#read(b));
+    stream.on("error", () => {});
+    stream.on("close", () => this.#push({ closed: this.closed ?? { code: 1006, reason: "" } }));
+    if (head?.length) this.#read(head);
+  }
+  #push(item) {
+    if (this.ended) return;
+    if (item.closed) this.ended = true;
+    const w = this.waiting.shift();
+    if (w) w(item);
+    else this.queue.push(item);
+  }
+  #read(b) {
+    this.buffer = Buffer.concat([this.buffer, b]);
+    for (;;) {
+      if (this.buffer.length < 2) return;
+      const fin = (this.buffer[0] & 0x80) !== 0;
+      const opcode = this.buffer[0] & 0x0f;
+      let len = this.buffer[1] & 0x7f;
+      let at = 2;
+      if (len === 126) { if (this.buffer.length < 4) return; len = this.buffer.readUInt16BE(2); at = 4; }
+      else if (len === 127) { if (this.buffer.length < 10) return; len = Number(this.buffer.readBigUInt64BE(2)); at = 10; }
+      const masked = (this.buffer[1] & 0x80) !== 0;
+      const mask = masked ? this.buffer.subarray(at, at + 4) : null;
+      if (masked) at += 4;
+      if (this.buffer.length < at + len) return;
+      const payload = Buffer.from(this.buffer.subarray(at, at + len));
+      if (mask) for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4];
+      this.buffer = this.buffer.subarray(at + len);
+      if (opcode === 0x8) {
+        this.closed = { code: payload.length >= 2 ? payload.readUInt16BE(0) : 1005, reason: payload.subarray(2).toString("utf8") };
+        if (!this.sentClose) this.#frame(0x8, payload.subarray(0, 2));
+        this.#push({ closed: this.closed });
+        this.stream.end();
+      } else if (opcode === 0x9) {
+        this.#frame(0xa, payload);
+      } else if (opcode === 0x1 || opcode === 0x2 || opcode === 0x0) {
+        if (opcode !== 0x0) this.kind = opcode;
+        this.parts.push(payload);
+        if (fin) {
+          const data = Buffer.concat(this.parts);
+          this.parts = [];
+          this.#push(this.kind === 0x1 ? { text: data.toString("utf8") } : { binary: data });
+        }
+      }
+    }
+  }
+  #frame(opcode, payload) {
+    if (this.stream.destroyed || this.stream.writableEnded) return;
+    const len = payload.length;
+    const head = len < 126 ? Buffer.from([0x80 | opcode, 0x80 | len])
+      : len < 65536 ? Buffer.from([0x80 | opcode, 0x80 | 126, len >> 8, len & 0xff])
+      : Buffer.concat([Buffer.from([0x80 | opcode, 0x80 | 127]), (() => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(len)); return b; })()]);
+    const mask = randomBytes(4);
+    const body = Buffer.from(payload);
+    for (let i = 0; i < body.length; i++) body[i] ^= mask[i % 4];
+    this.stream.write(Buffer.concat([head, mask, body]));
+  }
+  sendText(t) { this.#frame(0x1, Buffer.from(t, "utf8")); }
+  sendBinary(b) { this.#frame(0x2, b); }
+  close(code, reason = "") {
+    const p = Buffer.alloc(2);
+    p.writeUInt16BE(code);
+    this.sentClose = true;
+    this.#frame(0x8, Buffer.concat([p, Buffer.from(reason, "utf8")]));
+  }
+  // The next message (or the close), or null after ms.
+  next(ms) {
+    if (this.queue.length) return Promise.resolve(this.queue.shift());
+    return new Promise((resolveNext) => {
+      const w = (item) => { clearTimeout(timer); resolveNext(item); };
+      const timer = setTimeout(() => { this.waiting = this.waiting.filter((x) => x !== w); resolveNext(null); }, ms);
+      this.waiting.push(w);
+    });
+  }
+  destroy() { this.stream.destroy(); }
+}
+
+// The sockets a case has open, by name. Closed when the case ends.
+const SOCKETS = Symbol("sockets");
+
+// A step with `socket`: open one under that name (`open`, a path at `app`,
+// as a page of the app's own would: its Origin, signed in as `as`), send on
+// it (`send`, text; `sendBinary`, hex), close it (`close`, a code, with
+// `reason`), or check the next thing it gets (`receive`).
+async function runSocketStep(step, n, vars) {
+  const sockets = vars[SOCKETS];
+  const name = step.socket;
+  const app = step.app ?? null;
+  const at = `step ${n + 1} (socket ${name}${step.open ? ` open ${app}${step.open}` : ""}): ${step.says ?? ""}`;
+  if (step.open !== undefined) {
+    const headers = {
+      connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13",
+      "sec-websocket-key": randomBytes(16).toString("base64"), origin: runtime.url(app),
+    };
+    for (const [k, v] of Object.entries(step.headers ?? {})) headers[k.toLowerCase()] = fill(v, app, vars);
+    if (step.as) headers.cookie = await cookieFor(step.as, app);
+    const res = await runtime.upgrade(runtime.url(app) + fill(step.open, app, vars), { headers });
+    if (res.socket && res.status === 101) sockets.set(name, new Socket(res.socket, res.head));
+    else res.socket?.destroy();
+    check({ status: res.status, headers: res.headers, body: res.body ?? "" }, step.expect ?? {}, app, vars, at, 0);
+    return;
+  }
+  const socket = sockets.get(name);
+  assert.ok(socket, `${at}: no socket "${name}" is open`);
+  if (step.send !== undefined) return socket.sendText(fill(step.send, app, vars));
+  if (step.sendBinary !== undefined) return socket.sendBinary(Buffer.from(step.sendBinary, "hex"));
+  if (step.close !== undefined) return socket.close(step.close, step.reason ?? "");
+  const want = step.receive;
+  const got = await socket.next(step.timeoutMs ?? 5000);
+  assert.ok(got, `${at}: nothing arrived within ${step.timeoutMs ?? 5000} ms`);
+  const shown = got.binary ? `binary ${got.binary.toString("hex")}` : got.text !== undefined ? `text ${JSON.stringify(got.text)}` : `close ${JSON.stringify(got.closed)}`;
+  if (want.text !== undefined) assert.equal(got.text, fill(want.text, app, vars), `${at}: expected the text ${JSON.stringify(want.text)}, got ${shown}`);
+  if (want.json !== undefined) {
+    assert.ok(got.text !== undefined, `${at}: expected JSON text, got ${shown}`);
+    const value = JSON.parse(got.text);
+    for (const [k, v] of Object.entries(want.json)) assert.deepEqual(value[k], v, `${at}: ${k} in ${got.text}`);
+  }
+  if (want.binary !== undefined) assert.equal(got.binary?.toString("hex"), want.binary, `${at}: expected binary ${want.binary}, got ${shown}`);
+  if (want.closed !== undefined) {
+    assert.ok(got.closed, `${at}: expected the socket closed, got ${shown}`);
+    for (const [k, v] of Object.entries(want.closed)) assert.deepEqual(got.closed[k], v, `${at}: the close's ${k}`);
+  }
+}
+
 async function runStep(step, n, vars, running) {
   if (step.browser !== undefined) return runBrowserStep(step, n, vars);
+  if (step.socket !== undefined) return runSocketStep(step, n, vars);
   // await: the step that went on in the background under this name is
   // answered, and its expectations hold.
   if (step.await !== undefined) {
@@ -675,12 +814,14 @@ for (const c of cases) {
     // the adapter's recover() gives the next case a fresh runtime.
     const tampers = c.steps.some((s) => s.action === "tamperOffNode");
     if (tampers && typeof runtime.recover !== "function") return lacks("the adapter has no recover");
-    const vars = { [PARAMS]: Object.assign({}, ...requires.map((r) => claimed()[r])), [ANSWERS]: [] };
+    if (c.steps.some((s) => s.socket !== undefined) && typeof runtime.upgrade !== "function") return lacks("the adapter has no upgrade");
+    const vars = { [PARAMS]: Object.assign({}, ...requires.map((r) => claimed()[r])), [ANSWERS]: [], [SOCKETS]: new Map() };
     const running = new Map();
     try {
       for (const [n, step] of c.steps.entries()) await runStep(step, n, vars, running);
       assert.equal(running.size, 0, `steps in the background never awaited: ${[...running.keys()].join(", ")}`);
     } finally {
+      for (const socket of vars[SOCKETS].values()) socket.destroy();
       if (tampers) {
         await runtime.recover();
         sessions.clear();
