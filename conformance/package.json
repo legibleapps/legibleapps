@@ -26,6 +26,7 @@
     "guarantees.json",
     "cases/",
     "apps/",
+    "!apps/*/.legible-app*",
     "README.md",
     "LICENSE"
   ],

@@ -1,0 +1,5 @@
+[
+  { "sub": "sam", "name": "Sam Ortiz", "email": "sam@example.test", "tier": "signer" },
+  { "sub": "alice", "name": "Alice Ng", "email": "alice@example.test", "tier": "staff" },
+  { "sub": "bob", "name": "Bob Reyes", "email": "bob@example.test", "tier": "staff" }
+]

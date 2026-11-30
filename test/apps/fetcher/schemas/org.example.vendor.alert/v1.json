@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/schemas/org.example.vendor.alert/v1.json",
+  "title": "alert",
+  "type": "object",
+  "required": ["id", "severity", "title"],
+  "properties": {
+    "id": { "type": "string" },
+    "severity": { "enum": ["low", "medium", "high", "critical"] },
+    "title": { "type": "string" }
+  },
+  "additionalProperties": false
+}

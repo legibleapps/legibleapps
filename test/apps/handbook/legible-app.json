@@ -1,0 +1,16 @@
+{
+  "id": "handbook",
+  "title": "Handbook",
+  "version": 4,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "limits": { "cpuMs": 1000 },
+  "records": {
+    "emit": [
+      { "type": "handbook-page/v1", "tier": "signer" },
+      { "type": "handbook-ack/v1", "tier": "staff" },
+      { "type": "roster/v1", "tier": "signer" }
+    ],
+    "read": ["handbook-page/v1", "handbook-ack/v1", "roster/v1"]
+  }
+}

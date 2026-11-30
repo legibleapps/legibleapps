@@ -24,7 +24,20 @@ const SDK = existsSync(BESIDE) ? BESIDE : realpathSync(createRequire(import.meta
 export const SDK_DIR = dirname(SDK);
 // This CLI's version, as the SBOM names the tool that built a bundle.
 const CLI_VERSION = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
-const REPO = fileURLToPath(new URL("../..", import.meta.url));
+// The checkout this CLI runs from, whose node_modules the SDK's own packages
+// come from (their labels' source/ tree): the nearest folder above the SDK
+// with a node_modules, where Node finds the SDK's imports. That is this
+// repository's folder, or the folder of a repository that takes this one as
+// a subfolder and installs its packages. Installed from npm, the SDK is a
+// package in a node_modules and there is no checkout: null.
+export function sourceRootOf(sdkDir) {
+  if (sdkDir.split(/[\\/]/).includes("node_modules")) return null;
+  for (let dir = dirname(sdkDir); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, "node_modules"))) return dir;
+    if (dirname(dir) === dir) return null;
+  }
+}
+const REPO = sourceRootOf(SDK_DIR);
 
 // esbuild names each module in the bundle in a comment, by its path from the
 // folder the build ran in, so the same source built in two places would get
@@ -103,16 +116,16 @@ function packageChain(real) {
 //   - else one whose parent folder is k folders above the app's: the same
 //   - else "" (plain node_modules/).
 // For an app inside this repository, the app's levels stop at the
-// repository's folder.
+// repository's folder. With no checkout (repoReal null), nothing is source/.
 export function makeTreeOf(appReal, repoReal, nmRealOf) {
   const partsOf = (path) => path.split(/[\\/]/);
   const appParts = partsOf(appReal);
-  const repoParts = partsOf(repoReal);
+  const repoParts = repoReal === null ? null : partsOf(repoReal);
   const startsWith = (parts, prefix) => prefix.length <= parts.length && prefix.every((p, i) => p === parts[i]);
   // The fewest parts a level of the app's may have: the repository's
   // folder's, or the root's.
-  const top = startsWith(appParts, repoParts) ? repoParts.length : 1;
-  const repoNm = nmRealOf(repoReal);
+  const top = repoParts && startsWith(appParts, repoParts) ? repoParts.length : 1;
+  const repoNm = repoReal === null ? null : nmRealOf(repoReal);
   const levels = new Map();
   for (let k = 0; appParts.length - k >= top; k++) {
     const nm = nmRealOf(appParts.slice(0, appParts.length - k).join("/") || "/");
@@ -131,7 +144,7 @@ export function makeTreeOf(appReal, repoReal, nmRealOf) {
 // package's package.json without depending on where the build ran.
 function fixedPaths(appDir, realOf) {
   const appReal = realpathSync(appDir);
-  const repoReal = realpathSync(REPO);
+  const repoReal = REPO === null ? null : realpathSync(REPO);
   // A folder's node_modules, as a real path in packageChain's form, or null.
   const nmRealOf = (dir) => {
     const nm = join(dir, "node_modules");
@@ -168,7 +181,7 @@ function fixedPaths(appDir, realOf) {
     };
     const app = under(appReal);
     if (app !== null) return `app/${app}`;
-    const repo = under(repoReal);
+    const repo = repoReal === null ? null : under(repoReal);
     if (repo !== null) return `source/${repo}`;
     throw new Error(`${real}: outside the app and this repository, so the build would depend on where it ran`);
   };

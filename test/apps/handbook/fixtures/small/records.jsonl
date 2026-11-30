@@ -1,0 +1,4 @@
+{"id": "0a000000-0000-4000-8000-000000000001", "type": "handbook-page/v1", "as": "sam", "body": {"pageId": "holidays", "title": "Holidays", "markdown": "# Holidays\n\nAsk a week ahead."}}
+{"id": "0a000000-0000-4000-8000-000000000002", "type": "handbook-page/v1", "as": "sam", "body": {"pageId": "expenses", "title": "Expenses", "markdown": "# Expenses\n\nKeep the receipt."}}
+{"type": "roster/v1", "as": "sam", "key": "current", "body": {"people": [{"email": "sam@example.test", "name": "Sam Ortiz"}, {"email": "alice@example.test", "name": "Alice Ng"}, {"email": "bob@example.test", "name": "Bob Reyes"}]}}
+{"type": "handbook-ack/v1", "as": "alice", "body": {"pageId": "holidays", "by": "alice"}}
