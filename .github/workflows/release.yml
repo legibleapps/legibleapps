@@ -1,0 +1,31 @@
+# Publishes @legibleapps/sdk, @legibleapps/cli and @legibleapps/conformance to
+# npm when a tag v<version> is pushed, the version all three packages carry.
+# npm's trusted publishing lets this workflow publish without a stored token,
+# and each package gets a provenance statement naming this repository and
+# commit. RELEASING.md says how to cut a release.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+  id-token: write # for npm's trusted publishing and provenance
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: mise run test
+      - name: The tag is the packages' version
+        run: |
+          for p in sdk cli conformance; do
+            v=$(node -p "require('./$p/package.json').version")
+            [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "$p is at $v, the tag is $GITHUB_REF_NAME"; exit 1; }
+          done
+      # Trusted publishing needs npm 11.5.1 or later; Node 22 comes with 10.
+      - run: npm install -g npm@11.6.2
+      # In dependency order: the CLI takes the SDK, the suite takes the CLI.
+      - run: npm publish --workspace sdk
+      - run: npm publish --workspace cli
+      - run: npm publish --workspace conformance

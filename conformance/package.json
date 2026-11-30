@@ -1,0 +1,44 @@
+{
+  "name": "@legibleapps/conformance",
+  "version": "0.1.0",
+  "description": "The conformance cases a Legible Apps runtime must pass, the probe apps they install, and the runner.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/legibleapps/legibleapps.git",
+    "directory": "conformance"
+  },
+  "homepage": "https://github.com/legibleapps/legibleapps/tree/main/conformance#readme",
+  "bugs": "https://github.com/legibleapps/legibleapps/issues",
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "type": "module",
+  "bin": {
+    "legible-app-conformance": "legible-app-conformance.mjs"
+  },
+  "files": [
+    "*.mjs",
+    "guarantees.json",
+    "cases/",
+    "apps/",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@legiblerecords/legible": "0.4.0",
+    "@legibleapps/cli": "0.1.0"
+  },
+  "peerDependencies": {
+    "playwright": "*"
+  },
+  "peerDependenciesMeta": {
+    "playwright": {
+      "optional": true
+    }
+  }
+}

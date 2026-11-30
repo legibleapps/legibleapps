@@ -6,10 +6,11 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { namedCases, readProfiles } from "../conformance/profiles.mjs";
+import { GUARANTEES, guaranteesOf, namedCases, readProfiles } from "../conformance/profiles.mjs";
 
 const ROOT = new URL("..", import.meta.url);
 const contract = readFileSync(new URL("spec/app-contract.md", ROOT), "utf8");
+const profilesDoc = readFileSync(new URL("spec/runtime-profiles.md", ROOT), "utf8");
 const caseFiles = readdirSync(new URL("conformance/cases/", ROOT)).filter((f) => f.endsWith(".json"));
 
 // The rows of the Guarantees table: | guarantee | enforced in | cases |
@@ -21,7 +22,7 @@ function guaranteeRows() {
 }
 
 const named = namedCases;
-const profiles = readProfiles();
+const profiles = readProfiles(profilesDoc);
 // Each profile guarantee as a row like the contract's: [guarantee, cases].
 const profileRows = () => [...profiles.values()].flatMap((p) => p.guarantees.map((g) => [g.text, g.cell]));
 const readCase = (id) => JSON.parse(readFileSync(new URL(`conformance/cases/${id}.json`, ROOT), "utf8"));
@@ -113,4 +114,10 @@ test("every case is well formed", () => {
       assert.ok(s.expect && Object.keys(s.expect).length, `${f}: every request step expects something`);
     }
   }
+});
+
+// The runner reads the spec through conformance/guarantees.json, so the
+// published suite works without the spec's text; it has to match the spec.
+test("conformance/guarantees.json is up to date with the spec (npm run guarantees)", () => {
+  assert.deepEqual(JSON.parse(readFileSync(GUARANTEES, "utf8")), JSON.parse(JSON.stringify(guaranteesOf(contract, profilesDoc))));
 });

@@ -8,8 +8,19 @@ them; the reference runtime (on celld) and the Rust one each run them on
 every change.
 
 ```sh
+npm install --save-dev @legibleapps/conformance
+npx legible-app-conformance ./my-adapter.mjs
+```
+
+or, from a checkout of this repository:
+
+```sh
 CONFORMANCE_ADAPTER=./my-adapter.mjs node --test --test-reporter=tap conformance/run.test.mjs
 ```
+
+A runtime pins the package's version, so it says which version of the
+suite it passes. Options after the adapter go to `node --test`
+(`--test-name-pattern`, or a `--test-reporter` of your own instead of TAP).
 
 The output is [TAP](https://testanything.org/): one test per case, named
 `<id>: <title>`, and for a failure the step that failed and why. Each
@@ -42,7 +53,10 @@ fails rather than being skipped.
 | `apps/probe-emits-approval`, `apps/probe-emits-trust`, `apps/probe-id-host` | Installed by `emit-reserved-types` and `reserved-app-ids`, never at start: one emits `app-approval/v2`, one `publisher-trust/v3`, the third has the id `host`, names the runtime keeps for itself, and a deploy refuses each |
 | `apps/probe-release` | Never installed at start: the `releases/1` cases pack it as a signed release, each under an id of its own (and `releases-bound` tries to deploy it over one), and it answers with its id and version, so a case sees which release runs |
 | `run.test.mjs` | The runner |
-| `profiles.mjs` | Reads the profiles, their parameters and their cases from `spec/runtime-profiles.md`, for the runner and `test/contract.test.mjs` |
+| `legible-app-conformance.mjs` | The package's command: the runner, with the adapter as its argument |
+| `guarantees.json` | What the runner takes from the spec: each profile in `spec/runtime-profiles.md`, its parameters and its cases, and the guarantees `spec/app-contract.md` marks *not yet a case*. `npm run guarantees` writes it, and `test/contract.test.mjs` fails if it is out of date |
+| `profiles.mjs` | Reads those from the spec's pages, and `guarantees.json` for the runner |
+| `release-damage.mjs` | Damages a signed release in one named way, for the `releases/1` cases |
 
 The probe apps use only the app contract. A runtime installs them as it
 installs any app.

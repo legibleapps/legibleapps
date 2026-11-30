@@ -1,9 +1,22 @@
 {
   "name": "@legibleapps/sdk",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Helpers an app may use: html, markdown. The CLI's build bundles it into each app that imports it.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/legibleapps/legibleapps.git",
+    "directory": "sdk"
+  },
+  "homepage": "https://github.com/legibleapps/legibleapps/tree/main/sdk#readme",
+  "bugs": "https://github.com/legibleapps/legibleapps/issues",
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "type": "module",
   "exports": {
     ".": "./index.js"
