@@ -2,7 +2,7 @@
   "name": "@legibleapps/sdk",
   "version": "0.0.0",
   "private": true,
-  "description": "Helpers an app may use: html, markdown. Bundled into each app that imports it by outpost build.",
+  "description": "Helpers an app may use: html, markdown. The CLI's build bundles it into each app that imports it.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {

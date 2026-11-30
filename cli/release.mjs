@@ -44,7 +44,7 @@ export const SCHEMA = {
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
 export const SBOM_MEDIA_TYPE = "application/vnd.cyclonedx+json";
-export const FIXTURE_MEDIA_TYPE = "application/vnd.outposts.fixture+json";
+export const FIXTURE_MEDIA_TYPE = "application/vnd.legibleapps.fixture+json";
 // A fixture reaches every outpost that installs the release, so its people
 // and records must be invented: every email in it at one of these reserved
 // domains, or a name under one (RFC 2606 reserves those too).
@@ -97,8 +97,8 @@ export async function packRelease({ appDir, secretKey, sequence, release, notes,
   const refs = source === undefined ? undefined : source.includes("@") ? [source.slice(0, source.lastIndexOf("@")), source.slice(source.lastIndexOf("@") + 1)] : [source];
   const record = {
     $type: RELEASE_TYPE, version: 1, id: product, product, release,
-    sequence: Number(sequence), platform: { name: "outposts-app", contract: CONTRACT },
-    artifact: { sha256: sha(bundleJson), name: "bundle.json", media_type: "application/vnd.outposts.app+json" },
+    sequence: Number(sequence), platform: { name: "legible-app", contract: CONTRACT },
+    artifact: { sha256: sha(bundleJson), name: "bundle.json", media_type: "application/vnd.legibleapps.app+json" },
     sbom: { sha256: sha(sbom), name: "sbom.cdx.json", media_type: SBOM_MEDIA_TYPE },
     ...(refs ? { source: { system: "git", refs } } : {}),
     ...(fixtures.length ? {

@@ -2,7 +2,7 @@
   "name": "@legibleapps/cli",
   "version": "0.0.0",
   "private": true,
-  "description": "Build, release, check and run apps. Monorail's own commands for an Outpost are in the outposts repository's cli/.",
+  "description": "Build, release, publish, check and run Legible Apps, and speak a host's own API.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {

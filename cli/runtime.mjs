@@ -1,5 +1,6 @@
-// Where the runtime that `outpost dev` and `outpost check` start is: an
-// outposts checkout (celld, the platform, the signer and the egress proxy).
+// Where the runtime that `outpost dev` and `outpost check` start is: the
+// reference runtime's checkout (celld, the platform, the signer and the egress
+// proxy), Monorail's outposts repository.
 // Found at run time, never imported, so this package holds nothing of it.
 // ADR 0001 decision 2 replaces it with the Outpost runtime's own --dev.
 //

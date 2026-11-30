@@ -13,7 +13,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { assetPathError, bundleHashOf, MAX_FILE_BYTES } from "./lib/bundle.js";
-import { codeComponents, makeSbom, outpostsComponent, packageOf, repoVersion, sbomText, staticComponents, versionIn } from "./sbom.mjs";
+import { codeComponents, makeSbom, packageOf, sourceComponent, sbomText, staticComponents, versionIn } from "./sbom.mjs";
 
 // The SDK (@legibleapps/sdk, a dependency of this package) is bundled into each
 // app that imports it, so an app needn't install it. In a checkout it is the
@@ -22,6 +22,8 @@ import { codeComponents, makeSbom, outpostsComponent, packageOf, repoVersion, sb
 const BESIDE = fileURLToPath(new URL("../sdk/index.js", import.meta.url));
 const SDK = existsSync(BESIDE) ? BESIDE : realpathSync(createRequire(import.meta.url).resolve("@legibleapps/sdk"));
 export const SDK_DIR = dirname(SDK);
+// This CLI's version, as the SBOM names the tool that built a bundle.
+const CLI_VERSION = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 
 // esbuild names each module in the bundle in a comment, by its path from the
@@ -31,7 +33,7 @@ const REPO = fileURLToPath(new URL("../..", import.meta.url));
 // resolves its own imports from (packageLabel), wherever packages are
 // installed and however linked (a symlinked node_modules, a worktree, pnpm's
 // store); the app's own files as app/<path>; and this repository's (the SDK)
-// as outposts/<path>. So a build is the same wherever it runs, as long as the
+// as source/<path>. So a build is the same wherever it runs, as long as the
 // source and the versions of esbuild and the packages are the same (apps from
 // catalogs § Reproducible builds).
 //
@@ -43,9 +45,9 @@ const REPO = fileURLToPath(new URL("../..", import.meta.url));
 //   app/node_modules/foo@1.0.0/index.js  (the app's foo)
 //   app/node_modules/a@1.0.0/node_modules/foo@1.0.0/index.js  (nested in a)
 //   app/node_modules/.pnpm/foo@1.0.0_react@17.0.2/foo@1.0.0/index.js  (pnpm)
-//   outposts/node_modules/marked@15.0.12/lib/marked.esm.js  (the SDK's)
+//   source/node_modules/marked@15.0.12/lib/marked.esm.js  (the SDK's)
 // It starts with the tree the package came from, by its outermost
-// node_modules folder (makeTreeOf): this repository's is outposts/; the app's
+// node_modules folder (makeTreeOf): this checkout's is source/; the app's
 // own is app/; one in a folder above the app's (a workspace's hoisted one) is
 // app/ with a ^/ for each folder up, app/^/^/node_modules/... two folders up,
 // so copies at different levels never share a label; and any other is plain
@@ -94,7 +96,7 @@ function packageChain(real) {
 
 // The tree a package came from, as its label's start, from the real path of
 // its outermost node_modules folder (outer, "/"-separated):
-//   - this repository's node_modules: outposts/
+//   - the node_modules of the checkout the CLI is in: source/
 //   - the node_modules in the app's folder or k folders above it, by where
 //     it really is (nmRealOf: a folder's node_modules as a real path, or
 //     null): app/ and k of ^/
@@ -118,7 +120,7 @@ export function makeTreeOf(appReal, repoReal, nmRealOf) {
   }
   const app = (k) => `app/${"^/".repeat(k)}`;
   return (outer) => {
-    if (outer === repoNm) return "outposts/";
+    if (outer === repoNm) return "source/";
     if (levels.has(outer)) return app(levels.get(outer));
     const parent = partsOf(outer).slice(0, -1);
     return parent.length >= top && startsWith(appParts, parent) ? app(appParts.length - parent.length) : "";
@@ -167,7 +169,7 @@ function fixedPaths(appDir, realOf) {
     const app = under(appReal);
     if (app !== null) return `app/${app}`;
     const repo = under(repoReal);
-    if (repo !== null) return `outposts/${repo}`;
+    if (repo !== null) return `source/${repo}`;
     throw new Error(`${real}: outside the app and this repository, so the build would depend on where it ran`);
   };
   return {
@@ -264,8 +266,8 @@ function streamSchemas(dir, streams) {
 // files, what its source maps or lockfile say about them. A code component wins
 // over a static one with the same purl.
 function codeSbom(dir, manifest, metafile, realOf, files) {
-  const { components, outposts } = codeComponents(metafile, realOf);
-  if (outposts.length) components.push(outpostsComponent(outposts, realOf, REPO));
+  const { components, source } = codeComponents(metafile, realOf);
+  if (source.length) components.push(sourceComponent(source, realOf));
   let staticFiles = "none";
   if (manifest.assets) {
     const found = staticComponents(dir, join(realpathSync(dir), manifest.assets.dir), files);
@@ -277,7 +279,7 @@ function codeSbom(dir, manifest, metafile, realOf, files) {
     app: { id: manifest.id, version: manifest.version },
     components,
     staticFiles,
-    tool: { version: repoVersion(REPO) },
+    tool: { version: CLI_VERSION },
   });
 }
 

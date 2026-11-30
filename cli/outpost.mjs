@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // outpost: build and deploy apps, export and verify records.
 //
-// Monorail's own commands for an Outpost (config-oidc, egress, catalog, logs,
-// diag) are not here: the outposts repository's cli/outpost.mjs adds them
-// through run(argv, commands).
+// Whoever runs a host can add commands of their own (sealing credentials,
+// reading its logs) through run(argv, commands).
 //
 //   outpost build  <appDir>
 //   outpost deploy <appDir>        --url URL --token TOKEN

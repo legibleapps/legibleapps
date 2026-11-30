@@ -52,7 +52,7 @@ function readSbom(record, bundle, have) {
   const props = Array.isArray(sbom.metadata?.properties) ? sbom.metadata.properties : [];
   return {
     components: sbom.components.map((c) => ({ name: c?.group ? `${c.group}/${c.name}` : c?.name, version: c?.version, purl: c?.purl })),
-    staticFiles: props.find((p) => p?.name === "outposts:static-files")?.value ?? "none",
+    staticFiles: props.find((p) => p?.name === "legibleapps:static-files")?.value ?? "none",
   };
 }
 
@@ -75,8 +75,8 @@ export function readRelease(bundle) {
   if (record.id !== record.product) throw new Error(`id ${record.id} is not the product ${record.product}`);
 
   const platform = record.platform ?? {};
-  if (platform.name !== "outposts-app") throw new Error("not an outposts app");
-  if (platform.contract !== CONTRACT) throw new Error(`needs app contract ${platform.contract}; this outpost offers ${CONTRACT}`);
+  if (platform.name !== "legible-app") throw new Error("not a Legible app (platform.name is not legible-app)");
+  if (platform.contract !== CONTRACT) throw new Error(`needs app contract ${platform.contract}; this host offers ${CONTRACT}`);
 
   const have = new Set(bundle.paths());
   const artifact = typeof record.artifact?.sha256 === "string" ? `files/${record.artifact.sha256}` : null;
