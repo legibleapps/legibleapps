@@ -1,0 +1,29 @@
+{
+  "id": "typst-too-large",
+  "title": "A call whose files and inputs come to more than 16 MiB is refused",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-too-large",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-too-large",
+      "as": "alice",
+      "path": "/big",
+      "says": "a call with a 17 MiB file is refused as too large",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "typst: too large"
+      }
+    }
+  ]
+}

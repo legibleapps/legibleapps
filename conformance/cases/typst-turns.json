@@ -1,0 +1,60 @@
+{
+  "id": "typst-turns",
+  "title": "The apps waiting take turns: one app's renders don't hold another's back by more than one render of each app ahead",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-turns",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-turns-b",
+      "version": 1,
+      "says": "and again under a second id, a second app",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-turns",
+      "as": "alice",
+      "path": "/hold?n={param:renders}&times=3",
+      "says": "one app asks for three rounds of renders that each run until the CPU limit",
+      "expect": {
+        "status": 200
+      },
+      "background": "hold"
+    },
+    {
+      "app": "typst-turns-b",
+      "as": "alice",
+      "path": "/render?main=/letter.typ",
+      "delayMs": 300,
+      "says": "another app's render, asked for after them, starts when the first round ends: it doesn't wait for all three",
+      "expect": {
+        "status": 200,
+        "json": {
+          "pdf": true
+        },
+        "maxSeconds": {
+          "param": "cpuMs",
+          "times": 0.002,
+          "plus": 1
+        }
+      }
+    },
+    {
+      "await": "hold"
+    }
+  ]
+}

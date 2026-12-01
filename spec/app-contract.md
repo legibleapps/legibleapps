@@ -47,8 +47,8 @@ An app is a bundle: one ES module, its manifest, and optionally static files.
   checked like a write: it reaches the app only from the app's own pages. A
   message on a socket can't sign: signing needs a request (§ Records).
 - **Requests can interleave at an `await`.** As in a Durable Object, while
-  one request awaits something (`RECORDS`, `EGRESS`, `STREAMS`, a timer, a
-  request body), another request to the same app may run. SQL is
+  one request awaits something (`RECORDS`, `EGRESS`, `STREAMS`, `TYPST`, a
+  timer, a request body), another request to the same app may run. SQL is
   synchronous, so code with no `await` in it runs alone: no other request
   runs between two writes with no `await` between them. Each write is
   committed as it is made, though, so writes that must land together, or
@@ -72,8 +72,9 @@ An app is a bundle: one ES module, its manifest, and optionally static files.
   body far larger than the app's memory, with `413`.
 - **`this.env`** holds `RECORDS` (§ Records), `STATE` (§ State) and `APP`,
   `{ id, version }`; `EGRESS` only if the manifest declares `egress`
-  (§ Calling out), `STREAMS` only if it declares `streams` (§ Streams), and
-  `SCHEDULE` only if it has a `schedule` (§ Schedules). Nothing else.
+  (§ Calling out), `STREAMS` only if it declares `streams` (§ Streams),
+  `TYPST` only if it declares `typst` (§ Rendering), and `SCHEDULE` only if
+  it has a `schedule` (§ Schedules). Nothing else.
 - **A scheduled run is a job:** the module's default export, an object with
   `scheduled({ scheduledAt, lastSuccessAt }, env)`, called on the manifest's
   `schedule` apart from `App` (§ Schedules). `App` has no `scheduled()`: a
@@ -419,6 +420,69 @@ or a private key.
 
 How a signer sets a credential is the host's own, outside this contract.
 
+## Rendering
+
+`this.env.TYPST`, for an app whose manifest declares `typst`, renders PDFs
+with [Typst](https://typst.app). It is the one binding a runtime may not
+offer: rendering is the runtime profile the manifest names
+([`typst/1`](runtime-profiles.md#typst1)), which says which Typst, its base
+fonts and its limits. A runtime that doesn't claim that profile refuses the
+deploy, with a message that includes `typst/1 is not available here` (the
+profile the manifest names, then those words), so an app that declares
+`typst` never runs without it.
+
+- **`render({ main, files, inputs, today })`** renders one document and
+  resolves to its PDF, a `Uint8Array`.
+  - **The app's Typst files** (the folder `typst.dir` names, built into the
+    bundle: § The bundle and its hash) are at `/`, by their paths in that
+    folder: `/letter.typ`, `/images/logo.svg`.
+  - **`files`**, optional, are the call's own: `{ name: content }`, each at
+    `/call/<name>`. A name is a path as a Typst file's is (§ The bundle and
+    its hash); content is a string (its UTF-8 bytes) or bytes (`Uint8Array` or
+    `ArrayBuffer`). Data the app made for this document goes here: JSON, an
+    SVG chart, a CSV.
+  - **`main`** is the path of the file to render, in either: `/letter.typ`,
+    `/call/main.typ`.
+  - **`inputs`**, optional, is `sys.inputs`: an object of strings.
+  - **`today`** is what `datetime.today()` gives, a date as `YYYY-MM-DD`.
+    It is required: a render has no clock, so the app says which day it is.
+- **A render reads nothing else.** No package (`@preview/…` or any other),
+  no other path, no other app's files, no network and no clock. Each is a
+  compile error.
+- **Its fonts** are the profile's base set and the font files (`.ttf`,
+  `.otf`, `.ttc`) among the app's Typst files, wherever they are in its
+  folder. Nothing the call gives is a font. A font goes into every PDF that
+  uses it, so the CLI's `build` refuses one without a licence file beside
+  it, in its own folder (named `LICENSE`, `LICENCE`, `COPYING` or `OFL`, in
+  any case, alone or with a suffix: `OFL-Inter.txt`), and one whose
+  licence forbids embedding it (OpenType's OS/2 `fsType`: restricted, or
+  bitmaps only). The bundle's SBOM lists each font, as a file component
+  `typst:<path>` with its SHA-256 and its licence file.
+- **The same call gives the same bytes,** on any runtime that claims the
+  profile: a PDF depends on the app's bundle, the call's arguments and the
+  profile, nothing else. It carries no time but what the document sets.
+- **A render waits for its turn.** The profile's `renders` run on the host
+  at once; the rest wait, the apps waiting taking turns, and each app's in
+  the order it asked. A render that hasn't started within 30 seconds is
+  refused. Time spent waiting and rendering isn't the app's CPU time
+  (§ An app): a render has limits of its own, the profile's `cpuMs` and
+  `memoryMb`.
+
+A render that fails rejects with an `Error` whose message starts with one
+of these, which an app may match; the rest of the message is for people:
+
+| Message starts | When |
+|---|---|
+| `typst: compile failed` | The document has errors. Each follows on a line of its own: `<path>:<line>: <message>`, or `<message>` where Typst gives no place |
+| `typst: stopped at its CPU limit` | It ran past the profile's `cpuMs` |
+| `typst: stopped at its memory limit` | It held more than the profile's `memoryMb`. The PDF is made in that memory, so it bounds the PDF's size too |
+| `typst: busy` | It waited 30 seconds and didn't start |
+| `typst: too large` | The call's `files` and `inputs` came to more than 16 MiB |
+| `typst: invalid call` | An argument isn't as above: `main` or `today` missing, `today` not a date, a name that isn't a path, an input that isn't a string |
+
+A render stopped at a limit stops nothing else: the app, its other
+renders and other apps go on.
+
 ## Streams
 
 `this.env.STREAMS`, for an app whose manifest declares `streams`: whole
@@ -619,6 +683,7 @@ empty: `egress: []` declares the binding, with no credentials.
 | `assets` | no | `{ dir, build?, fallback? }`: its static files (§ Static files) |
 | `egress` | no | `[{ credential }]`: at most 10 credential names, `^[a-z0-9][a-z0-9-]{0,39}$`, it may call out with (§ Calling out) |
 | `streams` | no | `[{ name, type, version, schema? }]`: the streams it publishes. `name` as an `id`; `type` a type identifier; `schema` the path `schemas/<type>/v<version>.json` for a type that isn't `tech.monorail.*`, and absent for one that is (§ Streams) |
+| `typst` | no | `{ profile, dir }`: it renders PDFs (§ Rendering). `profile` the runtime profile it was written for, `typst/1`; `dir` the folder of its Typst files (templates, images, data, fonts), built into the bundle and never served |
 | `schedule` | no | `{ every }`: `15m`, `1h`, `6h` or `1d` (§ Schedules) |
 | `limits.scheduledCpuMs` | no | CPU for a scheduled run, 1 to 30,000 ms; 30,000 by default |
 
@@ -628,7 +693,9 @@ refused, saying why: the `id` `host` with a message that includes
 `records.emit` with one that includes `app-approval records are the host's`, and
 `publisher-trust/v<n>`, at any version, with one that includes
 `publisher-trust records are the host's`. Those words are
-fixed; the rest of the message is the runtime's own.
+fixed; the rest of the message is the runtime's own. So are those of a
+deploy that declares `typst` with a profile the runtime doesn't claim
+(§ Rendering): `<profile> is not available here`.
 
 ## Static files
 
@@ -657,14 +724,22 @@ the app's folder):
 
 ## The bundle and its hash
 
-A deploy is `{ manifest, code, assets }`, where `assets` maps each path to
-the SHA-256 of its bytes. The bundle's hash, which every record names as
+A deploy is `{ manifest, code, assets, typst }`, where `assets` maps each
+static file's path to the SHA-256 of its bytes, and `typst`, for an app that
+declares it, each of its Typst files' paths the same way (`typst` absent is
+none). The bundle's hash, which every record names as
 `provenance.bundleHash`, is:
 
-- with no files, the SHA-256 of `code`;
+- with no files of either kind, the SHA-256 of `code`;
 - otherwise the SHA-256 of the lines `legible-app-bundle/v1 <sha256 of code>`
-  then `<file hash> <path>` for each file in path order, each line ending in
-  `\n`.
+  then `<file hash> <path>` for each static file in path order, then
+  `<file hash> typst:<path>` for each Typst file in path order, each line
+  ending in `\n`. (No static file's path has a `:`, so the two can't be
+  confused, and a bundle without Typst files hashes as it did before them.)
+
+A Typst file's path follows a static file's rules (§ Static files), but
+for the reserved first segments, which don't apply: they are never served.
+At most 2,000 of them, each at most 25 MiB.
 
 (`cli/lib/bundle.js`, `bundleHashOf`.) The runtime computes it: a
 manifest's `bundleHash` that differs is refused, and so is a file whose bytes
@@ -696,6 +771,7 @@ These hold whatever an app's code does.
 |---|---|---|
 | An app has no network of its own: no `fetch` reaches anywhere, the runtime's own address included, whether it declares `egress` or not | `apphost.js`: `globalOutbound: null` | [no-network](../conformance/cases/no-network.json) |
 | An app has `EGRESS`, `STREAMS` and `SCHEDULE` only if its manifest declares egress, streams and a schedule | `apphost.js` | [bindings-only-when-declared](../conformance/cases/bindings-only-when-declared.json) |
+| An app that declares `typst` with a profile the runtime doesn't claim is refused at deploy, saying so, and never runs without its binding | `index.js`: `deployBundle` | [typst-unavailable](../conformance/cases/typst-unavailable.json) |
 | An app calls out only with credentials its manifest names, and only once a signer has set them | `capabilities.js`: `Egress` | [egress-declared-credentials](../conformance/cases/egress-declared-credentials.json) |
 | A call out reaches only the host, methods and paths a signer sealed with the credential, within its rate, and only for the apps it names; the app never sees the credential | `egress/server.mjs`, the egress proxy | [egress-rules](../conformance/cases/egress-rules.json) |
 | A call over its credential's rate waits for its turn, up to 30 seconds, before it is refused | `egress/rate.mjs` | [egress-rate-waits](../conformance/cases/egress-rate-waits.json) |

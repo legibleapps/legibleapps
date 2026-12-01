@@ -1,0 +1,43 @@
+{
+  "id": "typst-files-not-served",
+  "title": "An app's Typst files are never served: a request for one's path reaches the app",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-files-not-served",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-files-not-served",
+      "as": "alice",
+      "path": "/letter.typ",
+      "says": "a Typst file's path reaches the app",
+      "expect": {
+        "status": 200,
+        "json": {
+          "reached": "/letter.typ"
+        }
+      }
+    },
+    {
+      "app": "typst-files-not-served",
+      "as": "alice",
+      "path": "/images/mark.svg",
+      "says": "so does an image among them",
+      "expect": {
+        "status": 200,
+        "json": {
+          "reached": "/images/mark.svg"
+        }
+      }
+    }
+  ]
+}

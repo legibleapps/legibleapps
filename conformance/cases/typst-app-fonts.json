@@ -1,0 +1,40 @@
+{
+  "id": "typst-app-fonts",
+  "title": "A font file among the app's Typst files is a font a document can use, and a font in a call's files is not",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-app-fonts",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-app-fonts",
+      "as": "alice",
+      "path": "/render?main=/appfont.typ",
+      "says": "a document set in the app's own font (fonts/, with its licence) is set in it",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "AtkinsonHyperlegible-Regular"
+      }
+    },
+    {
+      "app": "typst-app-fonts",
+      "as": "alice",
+      "path": "/callfont",
+      "says": "a font only a call's files have isn't used: the document is set in a base font",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "LibertinusSerif-Regular",
+        "bodyExcludes": "AtkinsonHyperlegibleMono"
+      }
+    }
+  ]
+}

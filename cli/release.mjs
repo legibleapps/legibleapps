@@ -110,7 +110,7 @@ export async function packRelease({ appDir, secretKey, sequence, release, notes,
   b.add(`${product}.json`, new TextEncoder().encode(JSON.stringify(record)));
   b.add("bundle.json", bundleJson);
   b.add("sbom.cdx.json", sbom);
-  for (const hash of Object.values(built.assets)) b.add(hash, readFileSync(`${built.dir}/files/${hash}`));
+  for (const hash of new Set([...Object.values(built.assets), ...Object.values(built.typst ?? {})])) b.add(hash, readFileSync(`${built.dir}/files/${hash}`));
   for (const f of fixtures) {
     b.add(`${f.fixture}.json`, f.bytes);
     say(`  fixture ${f.fixture}: ${f.people} ${f.people === 1 ? "person" : "people"}, ${f.records} ${f.records === 1 ? "record" : "records"}`);

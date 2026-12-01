@@ -32,10 +32,12 @@ function parseJson(bytes, what) {
   return value;
 }
 
-// The release's SBOM, as { components: [{ name, version, purl }], staticFiles }:
-// name is the npm name, scope included (CycloneDX keeps the scope in `group`),
-// and staticFiles is what the SBOM says of the app's static files. The size is
-// checked on the bytes, before anything is parsed.
+// The release's SBOM, as { components: [{ name, version, purl }], staticFiles,
+// fonts: [{ path, sha256 }] }: components are its packages, name the npm name,
+// scope included (CycloneDX keeps the scope in `group`); staticFiles is what
+// the SBOM says of the app's static files; fonts are the fonts among its
+// Typst files (file components, typst:<path>). The size is checked on the
+// bytes, before anything is parsed.
 function readSbom(record, bundle, have) {
   const ref = record.sbom;
   if (ref === undefined || ref === null || typeof ref.sha256 !== "string") throw new Error("no SBOM");
@@ -51,7 +53,10 @@ function readSbom(record, bundle, have) {
   if (sbom.components.length > MAX_SBOM_COMPONENTS) throw new Error(`the SBOM lists more than ${MAX_SBOM_COMPONENTS} components`);
   const props = Array.isArray(sbom.metadata?.properties) ? sbom.metadata.properties : [];
   return {
-    components: sbom.components.map((c) => ({ name: c?.group ? `${c.group}/${c.name}` : c?.name, version: c?.version, purl: c?.purl })),
+    components: sbom.components.filter((c) => c?.type !== "file")
+      .map((c) => ({ name: c?.group ? `${c.group}/${c.name}` : c?.name, version: c?.version, purl: c?.purl })),
+    fonts: sbom.components.filter((c) => c?.type === "file" && String(c?.["bom-ref"] ?? "").startsWith("typst:"))
+      .map((c) => ({ path: c.name, sha256: c.hashes?.find((h) => h?.alg === "SHA-256")?.content ?? null })),
     staticFiles: props.find((p) => p?.name === "legibleapps:static-files")?.value ?? "none",
   };
 }
@@ -89,7 +94,7 @@ export function readRelease(bundle) {
 
   const sbom = readSbom(record, bundle, have);
 
-  const files = [...new Set(Object.values(bundleJson.assets ?? {}))];
+  const files = [...new Set([...Object.values(bundleJson.assets ?? {}), ...Object.values(bundleJson.typst ?? {})])];
   for (const hash of files) {
     if (!have.has(`files/${hash}`)) throw new Error(`file ${String(hash).slice(0, 12)} not in the bundle`);
   }
@@ -111,6 +116,7 @@ export function authorityOf(manifest) {
     egress: (m.egress ?? []).map((e) => e.credential).sort(byText),
     schedule: m.schedule?.every ?? null,
     script: m.assets != null,
+    typst: typeof m.typst?.profile === "string" ? m.typst.profile : null,
     // The limits the platform applies (apphost.js): defaults and caps included.
     cpuMs: Math.min(m.limits?.cpuMs ?? 1000, 5000),
     scheduledCpuMs: Math.min(m.limits?.scheduledCpuMs ?? 30000, 30000),
@@ -120,7 +126,7 @@ export function authorityOf(manifest) {
 const who = (tier) => (tier === "signer" ? "signers" : "staff");
 
 export function authorityDiff(before, after) {
-  const b = before ?? { audience: "signer", reads: [], emits: [], streams: [], egress: [], schedule: null, script: false, cpuMs: 0, scheduledCpuMs: 0 };
+  const b = before ?? { audience: "signer", reads: [], emits: [], streams: [], egress: [], schedule: null, script: false, typst: null, cpuMs: 0, scheduledCpuMs: 0 };
   const wider = [];
   const narrower = [];
 
@@ -147,6 +153,10 @@ export function authorityDiff(before, after) {
 
   if (after.script && !b.script) wider.push("Now runs script in the browser");
   if (!after.script && b.script) narrower.push("No longer runs script in the browser");
+
+  // A release from before rendering has no typst: the same as none.
+  if (after.typst && after.typst !== (b.typst ?? null)) wider.push(`Now renders PDFs with ${after.typst}`);
+  else if (!after.typst && b.typst) narrower.push("No longer renders PDFs");
 
   if (after.schedule && !b.schedule) wider.push(`Now runs every ${after.schedule}`);
   else if (!after.schedule && b.schedule) narrower.push("No longer runs on a schedule");

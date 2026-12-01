@@ -1,0 +1,39 @@
+{
+  "id": "typst-compile-errors",
+  "title": "A document's errors reject the render with typst: compile failed, then each error with its place",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-compile-errors",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-compile-errors",
+      "as": "alice",
+      "path": "/render?main=/errors.typ",
+      "says": "the error, on line 2 of /errors.typ, is named with its place",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "typst: compile failed\n/errors.typ:2: unknown variable: nope"
+      }
+    },
+    {
+      "app": "typst-compile-errors",
+      "as": "alice",
+      "path": "/render?main=/missing.typ",
+      "says": "a main that isn't there is an error too",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "typst: "
+      }
+    }
+  ]
+}

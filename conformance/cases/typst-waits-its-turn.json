@@ -1,0 +1,46 @@
+{
+  "id": "typst-waits-its-turn",
+  "title": "With renders renders running, another waits for its turn, then renders",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-waits-its-turn",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-waits-its-turn",
+      "as": "alice",
+      "path": "/hold?n={param:renders}",
+      "says": "as many renders as run at once, each until the CPU limit (at least a second) stops it",
+      "expect": {
+        "status": 200
+      },
+      "background": "hold"
+    },
+    {
+      "app": "typst-waits-its-turn",
+      "as": "alice",
+      "path": "/render?main=/letter.typ",
+      "says": "a render asked for while they run waits for a turn, then renders",
+      "expect": {
+        "status": 200,
+        "json": {
+          "pdf": true
+        },
+        "minSeconds": 0.5
+      },
+      "delayMs": 300
+    },
+    {
+      "await": "hold"
+    }
+  ]
+}

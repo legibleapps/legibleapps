@@ -1,0 +1,59 @@
+{
+  "id": "typst-today-and-inputs",
+  "title": "datetime.today() is the call's today and sys.inputs its inputs; a call without today, or with an input that isn't a string, is invalid",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-today-and-inputs",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-today-and-inputs",
+      "as": "alice",
+      "path": "/today?today=2026-12-01&name=Sam%20Example",
+      "says": "the document shows the day and the name the call gave",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "2026-12-01 Sam Example"
+      }
+    },
+    {
+      "app": "typst-today-and-inputs",
+      "as": "alice",
+      "path": "/today?today=2027-01-31&name=Alex%20Example",
+      "says": "another day and name give another message",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "2027-01-31 Alex Example"
+      }
+    },
+    {
+      "app": "typst-today-and-inputs",
+      "as": "alice",
+      "path": "/today?omit=today",
+      "says": "a call without today is refused as invalid",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "typst: invalid call"
+      }
+    },
+    {
+      "app": "typst-today-and-inputs",
+      "as": "alice",
+      "path": "/today?bad=input",
+      "says": "an input that isn't a string is refused as invalid",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "typst: invalid call"
+      }
+    }
+  ]
+}

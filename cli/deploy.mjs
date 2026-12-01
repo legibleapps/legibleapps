@@ -1,5 +1,5 @@
 // Deploy a built bundle (a folder `legible-app build` wrote): upload the static
-// files the host doesn't have yet, each under its hash, then the bundle.
+// and Typst files the host doesn't have yet, each under its hash, then the bundle.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -9,7 +9,8 @@ export async function deployBundle(base, token, dir, path = "/api/apps") {
   const at = base.replace(/\/$/, "");
   const auth = token ? { authorization: `Bearer ${token}` } : {};
   const text = readFileSync(join(dir, "bundle.json"), "utf8");
-  for (const hash of new Set(Object.values(JSON.parse(text).assets ?? {}))) {
+  const built = JSON.parse(text);
+  for (const hash of new Set([...Object.values(built.assets ?? {}), ...Object.values(built.typst ?? {})])) {
     const url = `${at}/api/files/${hash}`;
     if ((await fetch(url, { method: "HEAD", headers: auth })).ok) continue;
     const res = await fetch(url, { method: "PUT", headers: auth, body: readFileSync(join(dir, "files", hash)) });

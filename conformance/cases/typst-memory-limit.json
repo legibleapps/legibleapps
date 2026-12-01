@@ -1,0 +1,51 @@
+{
+  "id": "typst-memory-limit",
+  "title": "A render that holds more than memoryMb is stopped, and the app and its next render go on",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-memory-limit",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-memory-limit",
+      "as": "alice",
+      "path": "/render?main=/memory.typ",
+      "says": "a render that holds more and more is stopped at its memory limit",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "typst: stopped at its memory limit"
+      }
+    },
+    {
+      "app": "typst-memory-limit",
+      "as": "alice",
+      "path": "/ping",
+      "says": "the app still answers",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "pong"
+      }
+    },
+    {
+      "app": "typst-memory-limit",
+      "as": "alice",
+      "path": "/render?main=/letter.typ",
+      "says": "and its next render renders",
+      "expect": {
+        "status": 200,
+        "json": {
+          "pdf": true
+        }
+      }
+    }
+  ]
+}

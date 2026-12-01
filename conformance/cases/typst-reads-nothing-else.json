@@ -1,0 +1,49 @@
+{
+  "id": "typst-reads-nothing-else",
+  "title": "A render reads nothing but the app's Typst files and the call's",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-reads-nothing-else",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-reads-nothing-else",
+      "as": "alice",
+      "path": "/render?main=/package.typ",
+      "says": "a package import is a compile error",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "typst: compile failed\n/package.typ:1: "
+      }
+    },
+    {
+      "app": "typst-reads-nothing-else",
+      "as": "alice",
+      "path": "/render?main=/outside.typ",
+      "says": "a path outside the files is a compile error",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "typst: compile failed\n/outside.typ:1: "
+      }
+    },
+    {
+      "app": "typst-reads-nothing-else",
+      "as": "alice",
+      "path": "/render?main=/above.typ",
+      "says": "a path with .. above / is a compile error",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "typst: compile failed\n/above.typ:1: "
+      }
+    }
+  ]
+}

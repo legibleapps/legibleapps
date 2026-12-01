@@ -1,0 +1,55 @@
+{
+  "id": "typst-render",
+  "title": "A render gives the PDF of the app's Typst files and the call's own, and the same call gives the same bytes",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-render",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-render",
+      "as": "alice",
+      "path": "/render?main=/letter.typ",
+      "says": "one of the app's documents, with its template and image, renders",
+      "expect": {
+        "status": 200,
+        "json": {
+          "pdf": true
+        }
+      }
+    },
+    {
+      "app": "typst-render",
+      "as": "alice",
+      "path": "/call",
+      "says": "a main the call gives, reading the app's template and the call's data, renders",
+      "expect": {
+        "status": 200,
+        "json": {
+          "pdf": true
+        }
+      }
+    },
+    {
+      "app": "typst-render",
+      "as": "alice",
+      "path": "/twice?main=/letter.typ",
+      "says": "the same call twice gives the same bytes",
+      "expect": {
+        "status": 200,
+        "json": {
+          "same": true
+        }
+      }
+    }
+  ]
+}
