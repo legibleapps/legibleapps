@@ -1,0 +1,20 @@
+{
+  "id": "typst-unavailable",
+  "title": "A runtime that doesn't claim typst/1 refuses an app that declares it",
+  "unless": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-unavailable",
+      "version": 1,
+      "says": "an app that renders with typst/1 is refused, saying so",
+      "expect": {
+        "installed": false,
+        "messageIncludes": "typst/1 is not available here"
+      }
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+#read("../../outside.txt")

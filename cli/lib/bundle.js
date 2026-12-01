@@ -1,4 +1,5 @@
-// What an app bundle is: an app's code and its static files, under one hash.
+// What an app bundle is: an app's code, its static files and its Typst files,
+// under one hash.
 // (Nothing to do with a Legible Records bundle, which is a signed set of records.)
 // Pure, and used by the platform and by the CLI that builds bundles, so both
 // compute the same hash.
@@ -9,16 +10,21 @@ async function sha256hex(data) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// files: { path: the SHA-256 of that file's bytes, in hex }. Every file is
-// named in the hash with its own hash, in path order, so no file can change,
-// move or be added unnoticed. A bundle with no files hashes as its code
-// alone, as bundles did before files.
-export async function bundleHashOf(code, files) {
+// files, typst: { path: the SHA-256 of that file's bytes, in hex }, the
+// static files and the Typst files (app contract § The bundle and its hash).
+// Every file is named in the hash with its own hash, in path order, so no
+// file can change, move or be added unnoticed; a Typst file's path is
+// prefixed `typst:`, which no static file's path can be. A bundle with no
+// files hashes as its code alone, as bundles did before files, and one with
+// no Typst files as it did before them.
+export async function bundleHashOf(code, files, typst) {
   const paths = Object.keys(files ?? {}).sort();
+  const typstPaths = Object.keys(typst ?? {}).sort();
   const codeHash = await sha256hex(code);
-  if (!paths.length) return codeHash;
+  if (!paths.length && !typstPaths.length) return codeHash;
   const lines = [`legible-app-bundle/v1 ${codeHash}`];
   for (const path of paths) lines.push(`${files[path]} ${path}`);
+  for (const path of typstPaths) lines.push(`${typst[path]} typst:${path}`);
   return sha256hex(lines.join("\n") + "\n");
 }
 
@@ -39,6 +45,18 @@ export function assetPathError(path) {
   if (RESERVED.includes(segments[0])) return `/${segments[0]}/ is not served from files`;
   return null;
 }
+
+// Why a path can't be a Typst file's, or null if it can: a static file's
+// rules, but for the reserved first segments, since it is never served.
+export function typstPathError(path) {
+  if (typeof path !== "string" || !path) return "empty path";
+  if (path.length > 255) return "path longer than 255 characters";
+  for (const s of path.split("/")) if (!SEGMENT.test(s)) return `"${s}" is not a plain file or folder name`;
+  return null;
+}
+
+// manifest.typst.profile: a rendering profile, typst/<version>.
+export const TYPST_PROFILE = /^typst\/[1-9][0-9]*$/;
 
 const TYPES = {
   html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8",

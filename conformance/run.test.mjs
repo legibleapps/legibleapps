@@ -660,6 +660,11 @@ for (const c of cases) {
     const requires = c.requires ?? [];
     const unclaimed = requires.filter((r) => !claimed()[r]);
     if (unclaimed.length) return t.skip(`not claimed: ${unclaimed.join(", ")}`);
+    // A case for a runtime without a profile (`unless`): what it must do
+    // instead, such as refuse an app that needs the profile. Where the
+    // profile is claimed, it doesn't apply.
+    const claimedAnyway = (c.unless ?? []).filter((r) => claimed()[r]);
+    if (claimedAnyway.length) return t.skip(`claimed: ${claimedAnyway.join(", ")}, and the case is for a runtime without it`);
     const lacks = (why) => (requires.length ? assert.fail(`${why}, and the case is of ${requires.join(", ")}, which the runtime claims`) : t.skip(why));
     // A case whose actions the adapter can't do is skipped, saying which:
     // reported, not passed.

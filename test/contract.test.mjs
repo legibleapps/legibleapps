@@ -82,6 +82,13 @@ test("every case is well formed", () => {
       assert.ok(Array.isArray(c.requires) && c.requires.length, `${f}: requires is a list of profiles`);
       for (const r of c.requires) assert.ok(profiles.has(r), `${f}: requires "${r}", which spec/runtime-profiles.md doesn't define`);
     }
+    // unless: the profiles the case is for a runtime without, so it runs
+    // only where none is claimed (a contract case: typst-unavailable).
+    if (c.unless !== undefined) {
+      assert.ok(Array.isArray(c.unless) && c.unless.length, `${f}: unless is a list of profiles`);
+      for (const r of c.unless) assert.ok(profiles.has(r), `${f}: unless "${r}", which spec/runtime-profiles.md doesn't define`);
+      for (const r of c.unless) assert.ok(!(c.requires ?? []).includes(r), `${f}: both requires and is unless ${r}`);
+    }
     // {param:<name>} is a parameter of a profile the case requires.
     const params = new Set((c.requires ?? []).flatMap((r) => profiles.get(r)?.params ?? []));
     for (const [, param] of JSON.stringify(c.steps).matchAll(/\{param:([^}]*)\}/g)) {

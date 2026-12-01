@@ -1,7 +1,7 @@
 // Build an app into the bundle the platform loads: its code as one ES module,
 // its static files if it has any, and the manifest with the hash of both.
 //
-//   <app>/.legible-app/bundle.json    { manifest, code, assets: { path: file hash } }
+//   <app>/.legible-app/bundle.json    { manifest, code, assets: { path: file hash }, typst? }
 //   <app>/.legible-app/files/<hash>   each static file, once, named by its SHA-256
 //
 // A deploy uploads the files the host doesn't have, then sends bundle.json.
@@ -12,7 +12,7 @@ import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { assetPathError, bundleHashOf, MAX_FILE_BYTES } from "./lib/bundle.js";
+import { assetPathError, bundleHashOf, MAX_FILE_BYTES, MAX_FILES, TYPST_PROFILE, typstPathError } from "./lib/bundle.js";
 import { codeComponents, makeSbom, packageOf, sourceComponent, sbomText, staticComponents, versionIn } from "./sbom.mjs";
 
 // The SDK (@legibleapps/sdk, a dependency of this package) is bundled into each
@@ -237,6 +237,26 @@ function buildAssets(dir, assets) {
   return files;
 }
 
+// manifest.typst: { profile, dir }. Reads everything under dir: the app's
+// Typst files, built into the bundle and never served (app contract
+// § Rendering).
+function buildTypst(dir, typst) {
+  if (typst === undefined) return null;
+  if (typeof typst !== "object" || typst === null) throw new Error("legible-app.json: typst is { profile, dir }");
+  if (typeof typst.profile !== "string" || !TYPST_PROFILE.test(typst.profile)) throw new Error("legible-app.json: typst.profile is a rendering profile, such as typst/1");
+  if (typeof typst.dir !== "string" || !typst.dir) throw new Error("legible-app.json: typst needs a dir");
+  const from = join(dir, typst.dir);
+  if (!existsSync(from)) throw new Error(`legible-app.json: typst.dir ${typst.dir} does not exist`);
+  const files = readFiles(from);
+  if (Object.keys(files).length > MAX_FILES) throw new Error(`${typst.dir}: more than ${MAX_FILES} files`);
+  for (const path of Object.keys(files)) {
+    const why = typstPathError(path);
+    if (why) throw new Error(`${typst.dir}/${path}: ${why}`);
+    if (files[path].length > MAX_FILE_BYTES) throw new Error(`${typst.dir}/${path}: larger than ${MAX_FILE_BYTES} bytes`);
+  }
+  return files;
+}
+
 // manifest.streams[].schema: a stream of the app's own type names its
 // schema's file, schemas/<type>/v<version>.json in the app's folder; the
 // bundle carries the schema itself in its place. (tech.monorail.* types
@@ -302,6 +322,7 @@ export async function buildApp(appDir) {
   const manifest = JSON.parse(readFileSync(join(dir, "legible-app.json"), "utf8"));
   if (manifest.streams !== undefined) manifest.streams = streamSchemas(dir, manifest.streams);
   const files = buildAssets(dir, manifest.assets);
+  const typstFiles = buildTypst(dir, manifest.typst);
   const realOf = new Map();
   const result = await build({
     entryPoints: [join(dir, "src/index.js")],
@@ -318,12 +339,21 @@ export async function buildApp(appDir) {
   const outDir = join(dir, ".legible-app");
   rmSync(join(outDir, "files"), { recursive: true, force: true });
   mkdirSync(join(outDir, "files"), { recursive: true });
-  const assets = {};
-  for (const [path, bytes] of Object.entries(files)) {
-    assets[path] = createHash("sha256").update(bytes).digest("hex");
-    writeFileSync(join(outDir, "files", assets[path]), bytes);
-  }
-  const bundle = { manifest: { ...manifest, bundleHash: await bundleHashOf(code, assets) }, code, assets };
+  // Each file under its hash, static and Typst files alike.
+  const hashed = (from) => {
+    const out = {};
+    for (const [path, bytes] of Object.entries(from)) {
+      out[path] = createHash("sha256").update(bytes).digest("hex");
+      writeFileSync(join(outDir, "files", out[path]), bytes);
+    }
+    return out;
+  };
+  const assets = hashed(files);
+  const typst = typstFiles ? hashed(typstFiles) : null;
+  const bundle = {
+    manifest: { ...manifest, bundleHash: await bundleHashOf(code, assets, typst ?? {}) },
+    code, assets, ...(typst ? { typst } : {}),
+  };
   writeFileSync(join(outDir, "bundle.json"), JSON.stringify(bundle));
   const sbom = codeSbom(dir, manifest, result.metafile, realOf, files);
   writeFileSync(join(outDir, "sbom.cdx.json"), sbomText(sbom));

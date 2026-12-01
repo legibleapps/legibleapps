@@ -14,7 +14,9 @@ all of it. A profile is a promise to whoever runs the host, or to the
 people whose work is on it: that one app can't take the others down, that
 what happened is logged, that a write survives a crash. An app never codes
 against a profile, and a runtime that doesn't claim one still runs every
-app.
+app, with one exception: [`typst/1`](#typst1) gives an app a binding,
+`TYPST` (app contract § Rendering), and an app that names it is refused
+where it isn't claimed.
 
 Each guarantee here names the [conformance](../conformance/README.md) cases
 that check it, as the app contract's do, and `test/contract.test.mjs`
@@ -52,7 +54,7 @@ profiles: { "memory-limit/1": { memoryMb: 128 } }
 
 | Runtime | Profiles |
 |---|---|
-| The reference runtime, on celld | `access-log/1`, with `retentionDays` 365; `releases/1`; `durability/1` (a crash is celld killed outright and started again on its state); `node-loss/1`, with `lossSeconds` 0 (celld answers a write once its bucket has it); `sealed-secrets/1` (secrets sealed by the CLI to the host's sealing key, opened on the node only by the signer, for the egress proxy's call or one token request: `docs/architecture.md` § Sealed values). Not `memory-limit/1`: celld has no memory limit per app, only for its whole process. `CELLD_V8_HEAP_LIMIT_MB` is one value for every isolate, and set to 256 under the reference runtime in development it stopped no app holding more. So not `streams-bounded/1` either, which needs `memory-limit/1`, though its writer is built for it. Not `offnode-encrypted/1`: celld puts plain SQLite pages and logs in the bucket. Through an encrypting S3 proxy (`rclone serve s3` over `crypt`) it deployed, ran and restored, but the proxy checks a conditional write and then makes a plain one, so two writers both won a new lease 13 times in 20; encryption for celld has to keep its conditional writes |
+| The reference runtime, on celld | `access-log/1`, with `retentionDays` 365; `releases/1`; `durability/1` (a crash is celld killed outright and started again on its state); `node-loss/1`, with `lossSeconds` 0 (celld answers a write once its bucket has it); `sealed-secrets/1` (secrets sealed by the CLI to the host's sealing key, opened on the node only by the signer, for the egress proxy's call or one token request: `docs/architecture.md` § Sealed values). Not `memory-limit/1`: celld has no memory limit per app, only for its whole process. `CELLD_V8_HEAP_LIMIT_MB` is one value for every isolate, and set to 256 under the reference runtime in development it stopped no app holding more. So not `streams-bounded/1` either, which needs `memory-limit/1`, though its writer is built for it. Not `offnode-encrypted/1`: celld puts plain SQLite pages and logs in the bucket. Through an encrypting S3 proxy (`rclone serve s3` over `crypt`) it deployed, ran and restored, but the proxy checks a conditional write and then makes a plain one, so two writers both won a new lease 13 times in 20; encryption for celld has to keep its conditional writes. Not `typst/1`: a renderer in celld's process cost it about 300 MiB more, 420 at its peak, with a CPU limit only through `LOADER`, which takes the module as bytes (`outposts/proto/typst`); the Rust runtime is where it goes |
 
 ## memory-limit/1
 
@@ -450,6 +452,64 @@ show it was there; detecting it needs a record kept elsewhere (the latest
 position, held by the operator or a second store) or objects that can't be
 deleted. Authentication of a whole object, against one cut short at a chunk
 boundary or put under another name, isn't required either.
+
+## typst/1
+
+Rendering PDFs with Typst, for apps that declare `typst` (app contract
+§ Rendering). An app names this profile in its manifest, and a runtime that
+doesn't claim it refuses the app, so the app's binding is always there
+where it runs.
+
+- **Typst 0.15.1.** The language, its standard library and its layout are
+  Typst 0.15.1's, so a document renders the same, to the byte, on every
+  runtime that claims `typst/1`. A later Typst is a later version of this
+  profile; a runtime may claim several, and each app names the one it was
+  written for.
+- **The base fonts** are these files, Typst 0.15.1's own (`typst-assets`
+  0.15.1), and every render has them. An app's own come from its Typst
+  files.
+
+| Family | Faces | SHA-256 of each file, in that order |
+|---|---|---|
+| Libertinus Serif | Regular, Bold, Italic, Bold Italic, Semibold, Semibold Italic | `fcf06307a77367394fcb0ccb241e59eea70dba3d732be309647611224679c733`, `0264914210ed51b3231ebc92ce529e9f2e166ba9eebf0cd4a579558690a27b64`, `9a393d63d6e05f620d3dc0190dfd35a8ede58c0808cf0fc9de7fcb9c723e4c24`, `47a665259f09f554f5d133d7718cdad43ff462c6a6b2328f38023465e62d57ce`, `a4b3f28e85881db34695c1f005e4c79233a6caf3a2bd286c9b418c025fb99308`, `397f0d7aba35ae6a988948ae046c14c6b1e0d270fcc6e292b8bc29fd625c6101` |
+| NewComputerModern Math | Bold, Book, Regular | `c6c0e060da57d4f44274705afb956013047231dc62be5a4b02a351ab0dc43f2f`, `2ea09ebc9167b1e1a66f31390dc917f2d4004ecfca72d51b28010e4ad6becd95`, `d66ac1cc91c55c24d3636ae2df1238076debdff51841f9893fc5419cc2df3df7` |
+| NewComputerModern | 10 Regular, 10 Bold, 10 Italic, 10 BoldItalic | `328698d764ccdf7acf6bc1088aefd83a237f6a1d8b812de1e77ac5e4483bf3d1`, `40b0b32b63655fe802679ee4a14adb29c762a4712095d9c84cf7df7852b5152e`, `a55d07607eec48889b6e7e7d51d7703c3beb915a39690f34fe01b4e2a744a9d6`, `fb53f43500c8ffbcc6dfdea5a519961d475543174ea2a0dcbe16c08510299fdf` |
+| DejaVu Sans Mono | Book, Bold, Oblique, Bold Oblique | `b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582`, `bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769`, `742097840c541870e8d6dc5c9b37bb1ceeea6c0dedd1d475faf903ef9df734b0`, `91713a71d550bba22c2a6b2bb2a9ad8f9a159e12e4e9f0a5b2677998ba21213e` |
+
+### Parameters
+
+| Parameter | Meaning |
+|---|---|
+| `renders` | How many renders run at once on the host; the rest wait their turn. A whole number from 1 |
+| `cpuMs` | The CPU time, in milliseconds, one render may take. A whole number from 1000 |
+| `memoryMb` | The memory, in MiB, one render may hold: its document, the files it reads, its fonts, its PDF. A whole number from 128 |
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| A render gives the PDF of the app's Typst files and the call's own, with `main` either; the same call gives the same bytes | [typst-render](../conformance/cases/typst-render.json) |
+| `datetime.today()` is the call's `today` and `sys.inputs` its `inputs`; a call without `today`, or with an input that isn't a string, is refused as invalid | [typst-today-and-inputs](../conformance/cases/typst-today-and-inputs.json) |
+| A render reads nothing but the app's Typst files and the call's: a package, a path outside them and a path with `..` above `/` are each a compile error, saying which | [typst-reads-nothing-else](../conformance/cases/typst-reads-nothing-else.json) |
+| A document's errors reject the render with `typst: compile failed`, then each error with its place | [typst-compile-errors](../conformance/cases/typst-compile-errors.json) |
+| The base fonts are there: a document set in each base family is set in it | [typst-base-fonts](../conformance/cases/typst-base-fonts.json) |
+| A font file among the app's Typst files is a font a document can use, and no other font is | *not yet a case* |
+| A render that runs past `cpuMs` is stopped promptly with `typst: stopped at its CPU limit`; the app, and its next render, go on | [typst-cpu-limit](../conformance/cases/typst-cpu-limit.json) |
+| A render that holds more than `memoryMb` is stopped with `typst: stopped at its memory limit`; the app, and its next render, go on | [typst-memory-limit](../conformance/cases/typst-memory-limit.json) |
+| With `renders` renders running, another waits for its turn, then renders | [typst-waits-its-turn](../conformance/cases/typst-waits-its-turn.json) |
+| A render that hasn't started within 30 seconds is refused with `typst: busy` | *not yet a case* |
+| The apps waiting take turns: one app's renders don't hold another's back by more than one render of each app ahead of it | *by review* |
+| A call whose files and inputs come to more than 16 MiB is refused with `typst: too large` | [typst-too-large](../conformance/cases/typst-too-large.json) |
+| An app's Typst files are never served: a request for one's path reaches the app | [typst-files-not-served](../conformance/cases/typst-files-not-served.json) |
+| A render runs outside the app: no other app's memory or CPU limit is spent on it, and it can't reach the app's storage, the host's keys or another app's anything | *by review* |
+
+The Rust runtime's prototype (`outposts/proto/typst`) measured a renderer
+for this profile: one WebAssembly build of Typst 0.15.1, with no imports,
+gave the same PDF as native Typst, byte for byte, in Wasmtime, V8 and
+celld. In Wasmtime, about twice native's time: a letter in 9 ms, a 32-page
+report with 96 tables in about 500 ms, in 105 MiB. A process running it,
+the module compiled ahead of time, held 14 MiB loaded and 137 MiB at its
+peak, and each render's memory was freed as it ended.
 
 ## Coming next
 

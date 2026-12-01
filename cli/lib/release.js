@@ -89,7 +89,7 @@ export function readRelease(bundle) {
 
   const sbom = readSbom(record, bundle, have);
 
-  const files = [...new Set(Object.values(bundleJson.assets ?? {}))];
+  const files = [...new Set([...Object.values(bundleJson.assets ?? {}), ...Object.values(bundleJson.typst ?? {})])];
   for (const hash of files) {
     if (!have.has(`files/${hash}`)) throw new Error(`file ${String(hash).slice(0, 12)} not in the bundle`);
   }
@@ -111,6 +111,7 @@ export function authorityOf(manifest) {
     egress: (m.egress ?? []).map((e) => e.credential).sort(byText),
     schedule: m.schedule?.every ?? null,
     script: m.assets != null,
+    typst: typeof m.typst?.profile === "string" ? m.typst.profile : null,
     // The limits the platform applies (apphost.js): defaults and caps included.
     cpuMs: Math.min(m.limits?.cpuMs ?? 1000, 5000),
     scheduledCpuMs: Math.min(m.limits?.scheduledCpuMs ?? 30000, 30000),
@@ -120,7 +121,7 @@ export function authorityOf(manifest) {
 const who = (tier) => (tier === "signer" ? "signers" : "staff");
 
 export function authorityDiff(before, after) {
-  const b = before ?? { audience: "signer", reads: [], emits: [], streams: [], egress: [], schedule: null, script: false, cpuMs: 0, scheduledCpuMs: 0 };
+  const b = before ?? { audience: "signer", reads: [], emits: [], streams: [], egress: [], schedule: null, script: false, typst: null, cpuMs: 0, scheduledCpuMs: 0 };
   const wider = [];
   const narrower = [];
 
@@ -147,6 +148,10 @@ export function authorityDiff(before, after) {
 
   if (after.script && !b.script) wider.push("Now runs script in the browser");
   if (!after.script && b.script) narrower.push("No longer runs script in the browser");
+
+  // A release from before rendering has no typst: the same as none.
+  if (after.typst && after.typst !== (b.typst ?? null)) wider.push(`Now renders PDFs with ${after.typst}`);
+  else if (!after.typst && b.typst) narrower.push("No longer renders PDFs");
 
   if (after.schedule && !b.schedule) wider.push(`Now runs every ${after.schedule}`);
   else if (!after.schedule && b.schedule) narrower.push("No longer runs on a schedule");

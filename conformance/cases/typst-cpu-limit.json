@@ -1,0 +1,52 @@
+{
+  "id": "typst-cpu-limit",
+  "title": "A render that runs past cpuMs is stopped promptly, and the app and its next render go on",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-cpu-limit",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-cpu-limit",
+      "as": "alice",
+      "path": "/render?main=/loop.typ",
+      "says": "a render that never ends is stopped at its CPU limit",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "typst: stopped at its CPU limit",
+        "maxSeconds": 45
+      }
+    },
+    {
+      "app": "typst-cpu-limit",
+      "as": "alice",
+      "path": "/ping",
+      "says": "the app still answers",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "pong"
+      }
+    },
+    {
+      "app": "typst-cpu-limit",
+      "as": "alice",
+      "path": "/render?main=/letter.typ",
+      "says": "and its next render renders",
+      "expect": {
+        "status": 200,
+        "json": {
+          "pdf": true
+        }
+      }
+    }
+  ]
+}

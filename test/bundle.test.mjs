@@ -1,8 +1,8 @@
-// What a bundle is: an app's code and its static files, under one hash.
+// What a bundle is: an app's code, its static files and its Typst files, under one hash.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { assetPathError, bundleHashOf, contentTypeOf } from "../cli/lib/bundle.js";
+import { assetPathError, bundleHashOf, contentTypeOf, typstPathError } from "../cli/lib/bundle.js";
 
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 // A file is named in a bundle by the SHA-256 of its bytes.
@@ -57,4 +57,37 @@ test("content types by extension, with a safe default", () => {
   assert.equal(contentTypeOf("a.wasm"), "application/wasm");
   assert.equal(contentTypeOf("a.unknown"), "application/octet-stream");
   assert.equal(contentTypeOf("noextension"), "application/octet-stream");
+});
+
+// Typst files (app contract § Rendering): in the hash after the static
+// files, each named typst:<path>.
+test("a bundle with no Typst files hashes as it did before them", async () => {
+  const files = { "index.html": bytes("<p>hi</p>") };
+  assert.equal(await bundleHashOf("x", files, {}), await bundleHashOf("x", files));
+  assert.equal(await bundleHashOf("x", {}, undefined), sha("x"));
+});
+
+test("Typst files are hashed as the contract says, after the static files", async () => {
+  const code = "export default 1";
+  const want = sha([
+    `legible-app-bundle/v1 ${sha(code)}`,
+    `${bytes("<p>hi</p>")} index.html`,
+    `${bytes("#lorem(5)")} typst:a.typ`,
+    `${bytes("#lorem(9)")} typst:b/c.typ`,
+  ].join("\n") + "\n");
+  const got = await bundleHashOf(code, { "index.html": bytes("<p>hi</p>") }, { "b/c.typ": bytes("#lorem(9)"), "a.typ": bytes("#lorem(5)") });
+  assert.equal(got, want);
+  // Only Typst files: the same lines, with no static ones.
+  assert.equal(await bundleHashOf(code, {}, { "a.typ": bytes("#lorem(5)") }),
+    sha(`legible-app-bundle/v1 ${sha(code)}\n${bytes("#lorem(5)")} typst:a.typ\n`));
+});
+
+test("a file can't move between the static files and the Typst files unnoticed", async () => {
+  const f = { "a.typ": bytes("#lorem(5)") };
+  assert.notEqual(await bundleHashOf("x", f, {}), await bundleHashOf("x", {}, f));
+});
+
+test("Typst paths are plain relative paths, and may start with a reserved segment", () => {
+  for (const ok of ["letter.typ", "fonts/Inter-Regular.otf", "api/data.json", "auth/x.typ"]) assert.equal(typstPathError(ok), null, ok);
+  for (const bad of ["", "/abs.typ", "../up.typ", "a/../b.typ", ".hidden", "a//b", "a:b.typ", "a b.typ"]) assert.notEqual(typstPathError(bad), null, bad);
 });

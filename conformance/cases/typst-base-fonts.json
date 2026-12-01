@@ -1,0 +1,59 @@
+{
+  "id": "typst-base-fonts",
+  "title": "The base fonts are there: a document set in each base family is set in it",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-base-fonts",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-base-fonts",
+      "as": "alice",
+      "path": "/render?main=/fonts.typ",
+      "says": "the PDF has LibertinusSerif-Regular",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "LibertinusSerif-Regular"
+      }
+    },
+    {
+      "app": "typst-base-fonts",
+      "as": "alice",
+      "path": "/render?main=/fonts.typ",
+      "says": "the PDF has NewCM10-Regular",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "NewCM10-Regular"
+      }
+    },
+    {
+      "app": "typst-base-fonts",
+      "as": "alice",
+      "path": "/render?main=/fonts.typ",
+      "says": "the PDF has NewCMMath-Book",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "NewCMMath-Book"
+      }
+    },
+    {
+      "app": "typst-base-fonts",
+      "as": "alice",
+      "path": "/render?main=/fonts.typ",
+      "says": "the PDF has DejaVuSansMono",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "DejaVuSansMono"
+      }
+    }
+  ]
+}

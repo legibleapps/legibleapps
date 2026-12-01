@@ -40,6 +40,7 @@ fails rather than being skipped.
 | `apps/clash-one`, `apps/clash-two` | Installed by `feed-ids-at-deploy`, never at start: their streams would share a feed stream id |
 | `apps/probe-app-scheduled`, `apps/probe-no-job` | Installed by `scheduled-is-a-job`, never at start: one has `App.scheduled()`, the other a schedule and no job, and a deploy refuses both |
 | `apps/probe-emits-approval`, `apps/probe-emits-trust`, `apps/probe-id-host` | Installed by `emit-reserved-types` and `reserved-app-ids`, never at start: one emits `app-approval/v2`, one `publisher-trust/v3`, the third has the id `host`, names the runtime keeps for itself, and a deploy refuses each |
+| `apps/probe-typst` | Never installed at start: a staff app that renders with `typst/1`, which each of its cases installs under an id of its own (a runtime that doesn't claim the profile refuses it, which `typst-unavailable` checks). Its Typst files (`typst/`) are a template and an image, and documents that fail on purpose: one that shows its `today` and `inputs` in its error, one that loops, one that holds more and more memory, and ones that read a package, a path outside its files and one above `/`. It answers with the PDF it got (whether it is one, its SHA-256 and the fonts it names) or the render's error as text, `422` |
 | `apps/probe-release` | Never installed at start: the `releases/1` cases pack it as a signed release, each under an id of its own (and `releases-bound` tries to deploy it over one), and it answers with its id and version, so a case sees which release runs |
 | `run.test.mjs` | The runner |
 | `profiles.mjs` | Reads the profiles, their parameters and their cases from `spec/runtime-profiles.md`, for the runner and `test/contract.test.mjs` |
@@ -71,6 +72,18 @@ declared for it:
 ```json
 { "id": "memory-limit-within", "requires": ["memory-limit/1"], "steps": [
   { "app": "probe-memory", "as": "alice", "path": "/hold?mb={param:memoryMb}&times=0.5", "expect": { "status": 200 } }
+] }
+```
+
+A case may instead be for a runtime *without* a profile, which must then
+do something else, such as refuse an app that needs it. It lists the
+profile under `unless`, and a runtime that claims it skips the case as
+`claimed: <profile>`:
+
+```json
+{ "id": "typst-unavailable", "unless": ["typst/1"], "steps": [
+  { "action": "install", "appDir": "probe-typst", "id": "typst-unavailable", "version": 1,
+    "expect": { "installed": false, "messageIncludes": "typst/1 is not available here" } }
 ] }
 ```
 
@@ -204,8 +217,8 @@ runtime running with those apps installed, and returns the members below.
 - `apps` are the apps' folders.
 - `bundles` are the same apps already built, in the same order, as the
   contract defines a bundle (§ The bundle and its hash): each
-  `{ dir, manifest, code, assets }`, with each static file at
-  `dir/files/<sha256>`. The runner builds them with this repository's
+  `{ dir, manifest, code, assets, typst }`, with each static file, and
+  each Typst file of an app that renders, at `dir/files/<sha256>`. The runner builds them with this repository's
   the CLI's `build`, so a runtime can install bundles and needs no build tool
   of its own.
 - `vendor` is the origin of the runner's mock vendor: the runtime's egress
