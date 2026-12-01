@@ -1,0 +1,40 @@
+type: org.legibleapps.publisher-trust
+version: 1
+title: publisher-trust
+description: A signer's trust in a publisher of Legible Apps - the keys the host takes that publisher's releases from, after the trust. One record per publisher, replaced when its keys change. Written and signed by the host, never by an app.
+fields:
+  id: slug -- trust- and the first 32 hex digits of the SHA-256 of the publisher's domain.
+  publisher: domain
+  keys:
+    description: Every key pinned for the publisher after this trust.
+    items:
+      fields:
+        id: string -- The key's id in the publisher's key set.
+        public_key: /^[A-Za-z0-9_-]{43}$/ -- The 32-byte Ed25519 public key, base64url without padding.
+  by:
+    description: The signer who trusted it. Stamped - the host fills it from the signer's sign-in.
+    type: personMatch
+    stamp: actor
+  at:
+    description: When. Stamped.
+    type: datetime
+    stamp: at
+  signature:
+    description: The host's signature over this record. Ed25519 over "org.legibleapps.publisher-trust v1" and a newline, then the record's content line without the signature field (Legible Records § Content lines), by the key named here in the host's key set.
+    fields:
+      alg: known(ed25519)
+      publisher: domain -- The host's hostname, whose key set holds the key.
+      key: string -- The key's id in that key set.
+      value: /^[A-Za-z0-9_-]{85}[AQgw]$/ -- The 64-byte signature, in canonical base64url without padding.
+  produced_by?: produced_by
+  source?: source
+examples:
+  - $type: org.legibleapps.publisher-trust
+    version: 1
+    id: trust-5c1b2a9e0d3f4c6b8a7e9d1c2b3a4f5e
+    publisher: acme.example
+    keys:
+      - { id: k1, public_key: A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg }
+    by: { emails: [ana@acme.example], name: Ana Lima }
+    at: 2026-12-01T15:04:05Z
+    signature: { alg: ed25519, publisher: outpost.acme.example, key: 9f86d081884c7d65, value: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA }

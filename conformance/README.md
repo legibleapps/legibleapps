@@ -39,7 +39,8 @@ fails rather than being skipped.
 | `apps/probe-memory` | A staff app with a daily job and one stream, for `memory-limit/1` and `streams-bounded/1`: it holds as much memory as a case asks, as JavaScript objects or `ArrayBuffer`s, in a request, a transaction or its job; and its job publishes a set of almost 16 MiB through a writer while holding all but `headroomMb` of its limit |
 | `apps/clash-one`, `apps/clash-two` | Installed by `feed-ids-at-deploy`, never at start: their streams would share a feed stream id |
 | `apps/probe-app-scheduled`, `apps/probe-no-job` | Installed by `scheduled-is-a-job`, never at start: one has `App.scheduled()`, the other a schedule and no job, and a deploy refuses both |
-| `apps/probe-emits-approval`, `apps/probe-emits-trust`, `apps/probe-id-host` | Installed by `emit-reserved-types` and `reserved-app-ids`, never at start: one emits `app-approval/v2`, one `publisher-trust/v3`, the third has the id `host`, names the runtime keeps for itself, and a deploy refuses each |
+| `apps/probe-emits-approval`, `apps/probe-emits-trust`, `apps/probe-id-host` | Installed by `emit-reserved-types` and `reserved-app-ids`, never at start: one emits `org.legibleapps.app-approval` v2, one `org.legibleapps.publisher-trust` v3, the third has the id `host`, names the runtime keeps for itself, and a deploy refuses each |
+| `apps/probe-no-schema`, `apps/probe-stamp-ref` | Installed by `records-deploy-refused`, never at start: one declares a record type with no schema, the other a type whose schema stamps a `ref(person)` field, which a runtime can't fill, and a deploy refuses each |
 | `apps/probe-typst` | Never installed at start: a staff app that renders with `typst/1`, which each of its cases installs under an id of its own (a runtime that doesn't claim the profile refuses it, which `typst-unavailable` checks). Its Typst files (`typst/`) are a template, an image and a font of its own (Atkinson Hyperlegible, OFL, with its licence), and documents that fail on purpose: one that shows its `today` and `inputs` in its error, one that loops, one that holds more and more memory, and ones that read a package, a path outside its files and one above `/`. Its code carries a second font (Atkinson Hyperlegible Mono, OFL), which it gives in a call's files to show a call can't add one. It answers with the PDF it got (whether it is one, its SHA-256 and the fonts it names) or the render's error as text, `422` |
 | `apps/probe-release` | Never installed at start: the `releases/1` cases pack it as a signed release, each under an id of its own (and `releases-bound` tries to deploy it over one), and it answers with its id and version, so a case sees which release runs |
 | `run.test.mjs` | The runner |
@@ -140,7 +141,8 @@ declared. `{ "param": "cpuMs", "times": 0.002, "plus": 1 }` is twice
 | `entriesHave` | every entry has each of these keys |
 | `entriesCount` | the page has exactly this many entries |
 | `records` | the body is the host's records export (`{ records: [...] }`, `releases/1`), and for each object listed, some record has everything it names, as `entries` |
-| `recordsVerified` | `true`: every record on that page has an Ed25519 `signature` that verifies, over the record without `signature` and `seq` in the contract's canonical form (§ Records), with its `keyId`'s key in the host's key set at `/.well-known/legible-records/keys.json` |
+| `recordsVerified` | `true`: every record on that page has its own `signature` that verifies, as the contract's § A record's signature says, by a key in the host's key set at `/.well-known/legible-records/keys.json` |
+| `signedRecord` | the body is JSON, and its member of this name is a record whose own `signature` verifies the same way, and covers its stamped `by` |
 
 Messages a runtime gives (such as `record type not granted`) are part of
 the contract where a case checks them; the contract says which.

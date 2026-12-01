@@ -3,10 +3,10 @@
   "title": "A deploy refuses a manifest that emits app-approval or publisher-trust records, the runtime's own",
   "steps": [
     { "action": "install", "appDir": "probe-emits-approval",
-      "says": "the type app-approval, at version 2, in records.emit is refused, saying why: every version is the runtime's",
+      "says": "org.legibleapps.app-approval, at version 2, in records.emit is refused, saying why: every version is the runtime's",
       "expect": { "installed": false, "messageIncludes": "app-approval records are the host's" } },
     { "action": "install", "appDir": "probe-emits-trust",
-      "says": "the type publisher-trust, at version 3, in records.emit is refused, saying why: every version is the runtime's",
+      "says": "org.legibleapps.publisher-trust, at version 3, in records.emit is refused, saying why: every version is the runtime's",
       "expect": { "installed": false, "messageIncludes": "publisher-trust records are the host's" } }
   ]
 }

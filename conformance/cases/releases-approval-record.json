@@ -1,12 +1,13 @@
 {
   "id": "releases-approval-record",
-  "title": "An approval is an app-approval/v1 record, signed as the signer who approved, naming the publisher, sequence and bundle hash",
+  "title": "An approval is an org.legibleapps.app-approval record, stamped with the signer who approved and signed by the host, naming the publisher, sequence and bundle hash",
   "requires": ["releases/1"],
   "steps": [
+    {"app": "probe", "as": "sam", "path": "/whoami", "says": "sam's email", "expect": {"status": 200}, "saveJson": {"sam-email": "email"}},
     {"method": "PUT", "as": "sam", "path": "/api/publishers/acme.example", "headers": {"origin": "{host}", "content-type": "application/json"}, "body": "{\"keys\":[{\"id\":\"k1\",\"publicKey\":\"{publicKey:acme.example/k1}\"}]}", "says": "sam pins acme.example's key k1", "expect": {"status": 200}},
     {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "rel-record", "sequence": 1, "key": "acme.example/k1", "bundleHashAs": "hash"}, "says": "a release is taken", "expect": {"status": 201}, "saveJson": {"r": "id"}},
     {"as": "sam", "path": "/releases/{var:r}", "says": "its page", "expect": {"status": 200}, "saveForm": {"f": "/releases/{var:r}/approve"}},
     {"method": "POST", "as": "sam", "path": "/releases/{var:r}/approve", "headers": {"origin": "{host}", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:f}", "says": "sam approves it", "expect": {"status": 200}},
-    {"as": "sam", "path": "/api/records?type=app-approval/v1", "says": "the approval is a record, as sam, from the runtime itself, signed by a key in the host's key set", "expect": {"status": 200, "records": [{"type": "app-approval/v1", "actor": {"sub": "sam"}, "provenance": {"app": "host"}, "signature": {"alg": "Ed25519"}, "body": {"app": "rel-record", "publisher": "acme.example", "sequence": 1, "bundleHash": "{var:hash}"}}], "recordsVerified": true}}
+    {"as": "sam", "path": "/api/records?type=org.legibleapps.app-approval", "says": "the approval is a record from the runtime itself, with sam stamped as by, signed by a key in the host's key set", "expect": {"status": 200, "records": [{"$type": "org.legibleapps.app-approval", "version": 1, "produced_by": {"app": "host"}, "by": {"emails": ["{var:sam-email}"]}, "signature": {"alg": "ed25519"}, "app": "rel-record", "publisher": "acme.example", "sequence": 1, "bundle_hash": "{var:hash}"}], "recordsVerified": true}}
   ]
 }

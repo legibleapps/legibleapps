@@ -7,7 +7,7 @@
   "records": {
     "emit": [
       {
-        "type": "publisher-trust",
+        "type": "org.legibleapps.publisher-trust",
         "version": 3,
         "tier": "signer"
       }

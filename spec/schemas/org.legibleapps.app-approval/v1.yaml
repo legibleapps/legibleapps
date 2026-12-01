@@ -1,0 +1,52 @@
+type: org.legibleapps.app-approval
+version: 1
+title: app-approval
+description: A signer's approval of a signed release of a Legible App, which the host then installs. Written and signed by the host, never by an app (app contract § Records; runtime profiles § releases/1).
+fields:
+  id: slug -- <app>-<sequence>, such as policies-12.
+  app: slug -- The app's id.
+  publisher: domain -- Whose key signed the release.
+  key: string -- The id of the publisher's key that signed it.
+  release: string -- The release's text, as its publisher wrote it.
+  sequence: integer(1..) -- The release's number, which rises with each release of the app.
+  bundle_hash: /^[0-9a-f]{64}$/ -- The SHA-256 of the app's bundle (app contract § The bundle and its hash).
+  replaces?:
+    description: What was installed before, when something was.
+    fields:
+      publisher: domain? -- Its publisher; null when it was installed with no release.
+      bundle_hash: /^[0-9a-f]{64}$/
+  authority: object -- What the app may do, as the approval page showed the signer.
+  wider: string[] -- What this release may do that the installed one couldn't, in the page's words.
+  dependencies?: object -- The release's packages and known advisories, as checked for the page, when it carried an SBOM.
+  by:
+    description: The signer who approved. Stamped - the host fills it from the signer's sign-in.
+    type: personMatch
+    stamp: actor
+  at:
+    description: When it was approved. Stamped.
+    type: datetime
+    stamp: at
+  signature:
+    description: The host's signature over this record. Ed25519 over "org.legibleapps.app-approval v1" and a newline, then the record's content line without the signature field (Legible Records § Content lines), by the key named here in the host's key set.
+    fields:
+      alg: known(ed25519)
+      publisher: domain -- The host's hostname, whose key set holds the key.
+      key: string -- The key's id in that key set.
+      value: /^[A-Za-z0-9_-]{85}[AQgw]$/ -- The 64-byte signature, in canonical base64url without padding.
+  produced_by?: produced_by
+  source?: source
+examples:
+  - $type: org.legibleapps.app-approval
+    version: 1
+    id: policies-12
+    app: policies
+    publisher: acme.example
+    key: 2026-11
+    release: Policies 12
+    sequence: 12
+    bundle_hash: 3f0a9c1d2e4b5a6978c0d1e2f3a4b5c6d7e8f90112233445566778899aabbccd
+    authority: { audience: staff }
+    wider: []
+    by: { emails: [ana@acme.example], name: Ana Lima }
+    at: 2026-12-01T15:04:05Z
+    signature: { alg: ed25519, publisher: outpost.acme.example, key: 9f86d081884c7d65, value: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA }

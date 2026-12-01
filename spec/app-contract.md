@@ -341,6 +341,16 @@ a time; the feed's bundle signature covers it.
 
 with `by` stamped `actor` and `at` stamped `at` in that type's schema.
 
+### The host's own records
+
+The host keeps records of its own, which no app may emit: a signer's
+approval of a release, `org.legibleapps.app-approval`, and a signer's trust in a
+publisher, `org.legibleapps.publisher-trust`. They are Legible Records like an app's, with
+schemas in this repository (`spec/schemas/`, published at
+`https://legibleapps.org/schemas/<type>/v<version>.json`), `produced_by`
+`{ app: "host" }`, the signer stamped as `by` and the host's `signature`
+([runtime profiles § releases/1](runtime-profiles.md#releases1)).
+
 ## Calling out
 
 `this.env.EGRESS`, for an app whose manifest declares `egress`:
@@ -711,7 +721,7 @@ empty: `egress: []` declares the binding, with no credentials.
 | `compatibilityDate` | no | The Workers compatibility date; `2026-01-01` by default |
 | `audience` | no | `staff` (the default) or `signer`: the lowest tier that may use the app |
 | `limits.cpuMs` | no | CPU time per request, in milliseconds (time spent running the app's code, not waiting): a whole number from 1; 1,000 by default; more than 5,000 is taken as 5,000 |
-| `records.emit` | no | `[{ type, version, tier, schema? }]`: the types it may emit, each once, at one version, and the lowest tier that may cause each. `type` a type identifier; `schema` the path `schemas/<type>/v<version>.json` for a type that isn't `tech.monorail.*`, and absent for one that is (§ Records). Not the type `app-approval` or `publisher-trust`, at any version: a signer's approval of a release, and a signer's trust in a catalog's publisher, are the host's records |
+| `records.emit` | no | `[{ type, version, tier, schema? }]`: the types it may emit, each once, at one version, and the lowest tier that may cause each. `type` a type identifier; `schema` the path `schemas/<type>/v<version>.json` for a type that isn't `tech.monorail.*`, and absent for one that is (§ Records). Not `org.legibleapps.app-approval` or `org.legibleapps.publisher-trust`, at any version: a signer's approval of a release, and a signer's trust in a catalog's publisher, are the host's records (§ Records) |
 | `records.read` | no | `[{ type, version, schema? }]`: the types it may read, each at one version, with `schema` as in `records.emit` |
 | `assets` | no | `{ dir, build?, fallback? }`: its static files (§ Static files) |
 | `egress` | no | `[{ credential }]`: at most 10 credential names, `^[a-z0-9][a-z0-9-]{0,39}$`, it may call out with (§ Calling out) |
@@ -722,9 +732,9 @@ empty: `egress: []` declares the binding, with no credentials.
 
 A deploy of a manifest that declares a name the runtime keeps for itself is
 refused, saying why: the `id` `host` with a message that includes
-`id host is taken`, a `records.emit` type `app-approval`, at any version,
+`id host is taken`, a `records.emit` type `org.legibleapps.app-approval`, at any version,
 with one that includes `app-approval records are the host's`, and
-`publisher-trust`, at any version, with one that includes
+`org.legibleapps.publisher-trust`, at any version, with one that includes
 `publisher-trust records are the host's`. Those words are
 fixed; the rest of the message is the runtime's own. So are those of a
 deploy that declares `typst` with a profile the runtime doesn't claim
@@ -828,7 +838,7 @@ These hold whatever an app's code does.
 | A scheduled run can't sign | no actor token outside a person's request, and none that outlives its request | [scheduled-cannot-sign](../conformance/cases/scheduled-cannot-sign.json) |
 | A job runs apart from the app: with the run's times and its env only, and no `ctx`; the app's requests are answered while it runs, by the app's own instance | `apphost.js`: `runScheduled`, a Worker of its own under `job.js`'s wrapper | [job-runs-apart](../conformance/cases/job-runs-apart.json) |
 | `SCHEDULE.status` gives an app its schedule's interval, next run, a run under way, and the last success and error | `capabilities.js`: `Schedule`, `registry.js`: `scheduleOf` | [schedule-status](../conformance/cases/schedule-status.json) |
-| A deploy refuses a manifest that declares a name the runtime keeps for itself: the id `host`, or the type `app-approval` or `publisher-trust` in `records.emit` | `manifest.js`: `validateManifest`, `util.js`: `PLATFORM_APP_ID` | [emit-reserved-types](../conformance/cases/emit-reserved-types.json), [reserved-app-ids](../conformance/cases/reserved-app-ids.json) |
+| A deploy refuses a manifest that declares a name the runtime keeps for itself: the id `host`, or the type `org.legibleapps.app-approval` or `org.legibleapps.publisher-trust` in `records.emit` | `manifest.js`: `validateManifest`, `util.js`: `PLATFORM_APP_ID` | [emit-reserved-types](../conformance/cases/emit-reserved-types.json), [reserved-app-ids](../conformance/cases/reserved-app-ids.json) |
 | A scheduled run is a job: a deploy refuses a module whose `App` has `scheduled()`, and a schedule with no job | `index.js`: `deployBundle`, `job.js`: `handlersOf` | [scheduled-is-a-job](../conformance/cases/scheduled-is-a-job.json) |
 | `STATE` keeps JSON values, lists them by prefix in key order, and refuses a value with no JSON, a key out of bounds and more than 1 MiB in all | `apphost.js`: `statePut` and the rest, `capabilities.js`: `State` | [state-json](../conformance/cases/state-json.json) |
 | A request that runs too long is stopped at the CPU limit, not long after it, with a `500`, and the app keeps serving | `apphost.js`: `limits.cpuMs`, capped | [cpu-limit](../conformance/cases/cpu-limit.json) |
@@ -933,7 +943,8 @@ What the runtime doesn't guarantee yet, said as plainly as what it does:
 identifier and the type's own fields, the manifest's `records` name a
 version and a schema, the runtime writes the platform fields, stamped fields
 and signature, and `get` and `list` return `{ record, key, seq }`. A release
-for version 1 is refused.
+for version 1 is refused. The host's own records moved with them, to
+`org.legibleapps.app-approval` and `org.legibleapps.publisher-trust`.
 
 Coming next, each in the change that builds it: the host's feed, and
 declared link destinations (`links`).

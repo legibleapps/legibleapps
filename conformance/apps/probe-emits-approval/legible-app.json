@@ -7,7 +7,7 @@
   "records": {
     "emit": [
       {
-        "type": "app-approval",
+        "type": "org.legibleapps.app-approval",
         "version": 2,
         "tier": "staff"
       }

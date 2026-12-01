@@ -1,0 +1,128 @@
+{
+  "$id": "https://legibleapps.org/schemas/org.legibleapps.publisher-trust/v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A signer's trust in a publisher of Legible Apps - the keys the host takes that publisher's releases from, after the trust. One record per publisher, replaced when its keys change. Written and signed by the host, never by an app.",
+  "examples": [
+    {
+      "$type": "org.legibleapps.publisher-trust",
+      "at": "2026-12-01T15:04:05Z",
+      "by": {
+        "emails": [
+          "ana@acme.example"
+        ],
+        "name": "Ana Lima"
+      },
+      "id": "trust-5c1b2a9e0d3f4c6b8a7e9d1c2b3a4f5e",
+      "keys": [
+        {
+          "id": "k1",
+          "public_key": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+        }
+      ],
+      "publisher": "acme.example",
+      "signature": {
+        "alg": "ed25519",
+        "key": "9f86d081884c7d65",
+        "publisher": "outpost.acme.example",
+        "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "version": 1
+    }
+  ],
+  "properties": {
+    "$type": {
+      "const": "org.legibleapps.publisher-trust"
+    },
+    "at": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime",
+      "description": "When. Stamped.",
+      "x-stamp": "at"
+    },
+    "by": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/personMatch",
+      "description": "The signer who trusted it. Stamped - the host fills it from the signer's sign-in.",
+      "x-stamp": "actor"
+    },
+    "id": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug",
+      "description": "trust- and the first 32 hex digits of the SHA-256 of the publisher's domain."
+    },
+    "keys": {
+      "description": "Every key pinned for the publisher after this trust.",
+      "items": {
+        "properties": {
+          "id": {
+            "description": "The key's id in the publisher's key set.",
+            "type": "string"
+          },
+          "public_key": {
+            "description": "The 32-byte Ed25519 public key, base64url without padding.",
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "public_key"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "produced_by": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/produced_by"
+    },
+    "publisher": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain"
+    },
+    "signature": {
+      "description": "The host's signature over this record. Ed25519 over \"org.legibleapps.publisher-trust v1\" and a newline, then the record's content line without the signature field (Legible Records § Content lines), by the key named here in the host's key set.",
+      "properties": {
+        "alg": {
+          "examples": [
+            "ed25519"
+          ],
+          "type": "string"
+        },
+        "key": {
+          "description": "The key's id in that key set.",
+          "type": "string"
+        },
+        "publisher": {
+          "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain",
+          "description": "The host's hostname, whose key set holds the key."
+        },
+        "value": {
+          "description": "The 64-byte signature, in canonical base64url without padding.",
+          "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "alg",
+        "key",
+        "publisher",
+        "value"
+      ],
+      "type": "object"
+    },
+    "source": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/source"
+    },
+    "version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "$type",
+    "version",
+    "at",
+    "by",
+    "id",
+    "keys",
+    "publisher",
+    "signature"
+  ],
+  "title": "publisher-trust",
+  "type": "object"
+}
