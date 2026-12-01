@@ -503,6 +503,11 @@ where it runs.
 | An app's Typst files are never served: a request for one's path reaches the app | [typst-files-not-served](../conformance/cases/typst-files-not-served.json) |
 | A render runs outside the app: no other app's memory or CPU limit is spent on it, and it can't reach the app's storage, the host's keys or another app's anything | *by review* |
 
+The cases need `cpuMs` of at least a second: `typst-waits-its-turn` keeps
+every render busy that long, and `typst-memory-limit` holds memory by
+doubling an array, which reached 1 GiB in 0.7 s in the prototype below, so
+a `memoryMb` far larger than that may need more CPU to reach.
+
 The Rust runtime's prototype (`outposts/proto/typst`) measured a renderer
 for this profile: one WebAssembly build of Typst 0.15.1, with no imports,
 gave the same PDF as native Typst, byte for byte, in Wasmtime, V8 and

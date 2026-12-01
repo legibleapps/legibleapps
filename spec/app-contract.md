@@ -437,15 +437,15 @@ profile the manifest names, then those words), so an app that declares
     bundle: § The bundle and its hash) are at `/`, by their paths in that
     folder: `/letter.typ`, `/images/logo.svg`.
   - **`files`**, optional, are the call's own: `{ name: content }`, each at
-    `/call/<name>`. A name is a path as a static file's is (§ Static files);
-    content is a string (its UTF-8 bytes) or bytes (`Uint8Array` or
+    `/call/<name>`. A name is a path as a Typst file's is (§ The bundle and
+    its hash); content is a string (its UTF-8 bytes) or bytes (`Uint8Array` or
     `ArrayBuffer`). Data the app made for this document goes here: JSON, an
     SVG chart, a CSV.
   - **`main`** is the path of the file to render, in either: `/letter.typ`,
     `/call/main.typ`.
   - **`inputs`**, optional, is `sys.inputs`: an object of strings.
-  - **`today`** is what `datetime.today()` gives, as `YYYY-MM-DD`. It is
-    required: a render has no clock, so the app says which day it is.
+  - **`today`** is what `datetime.today()` gives, a date as `YYYY-MM-DD`.
+    It is required: a render has no clock, so the app says which day it is.
 - **A render reads nothing else.** No package (`@preview/…` or any other),
   no other path, no other app's files, no network and no clock. Each is a
   compile error.
@@ -472,7 +472,7 @@ of these, which an app may match; the rest of the message is for people:
 | `typst: stopped at its memory limit` | It held more than the profile's `memoryMb` |
 | `typst: busy` | It waited 30 seconds and didn't start |
 | `typst: too large` | The call's `files` and `inputs` came to more than 16 MiB, or the PDF to more than 64 MiB |
-| `typst: invalid call` | An argument isn't as above: `main` or `today` missing, a name that isn't a path, an input that isn't a string |
+| `typst: invalid call` | An argument isn't as above: `main` or `today` missing, `today` not a date, a name that isn't a path, an input that isn't a string |
 
 A render stopped at a limit stops nothing else: the app, its other
 renders and other apps go on.
