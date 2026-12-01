@@ -30,12 +30,11 @@ const SIGNER_URL = "http://127.0.0.1:8788";
 const EGRESS_PORT = 8789; // EGRESS_URL in platform/wrangler.jsonc
 const EGRESS_URL = `http://127.0.0.1:${EGRESS_PORT}`;
 const TOKEN = "dev-token";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // fixtures/<name>/people.json:   [{ sub, name, email, tier }]
-// fixtures/<name>/records.jsonl: { type, as: <sub>, body, id?, key? } per line, emitted in order.
-// A record may fix its own id (a UUID) so that a later one can point at it,
-// and its key, so that a later one replaces it.
+// fixtures/<name>/records.jsonl: { type, as: <sub>, fields, key? } per line, emitted in order:
+// the type's identifier, and its own fields (contract § Records). A record may
+// fix its key, so that a later one replaces it or points at it.
 export function loadFixture(appDir, name) {
   const dir = join(appDir, "fixtures", name);
   const peopleFile = join(dir, "people.json");
@@ -60,12 +59,11 @@ export function loadFixture(appDir, name) {
     try { r = JSON.parse(line); } catch { throw new Error(`${at}: not JSON`); }
     if (typeof r.type !== "string" || !r.type) throw new Error(`${at}: needs a type`);
     if (!bySub.has(r.as)) throw new Error(`${at}: no person "${r.as}" in people.json`);
-    if (r.body === null || typeof r.body !== "object" || Array.isArray(r.body)) throw new Error(`${at}: body must be an object`);
-    if (r.id !== undefined && !UUID.test(r.id)) throw new Error(`${at}: id must be a UUID`);
+    if (r.fields === null || typeof r.fields !== "object" || Array.isArray(r.fields)) throw new Error(`${at}: fields must be an object`);
     if (r.key !== undefined && (typeof r.key !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(r.key))) {
       throw new Error(`${at}: key must be lowercase letters, digits and single hyphens`);
     }
-    records.push({ ...(r.id ? { id: r.id } : {}), ...(r.key ? { key: r.key } : {}), type: r.type, as: bySub.get(r.as), body: r.body });
+    records.push({ ...(r.key ? { key: r.key } : {}), type: r.type, as: bySub.get(r.as), fields: r.fields });
   });
   return { people, records };
 }

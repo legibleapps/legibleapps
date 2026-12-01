@@ -1,0 +1,42 @@
+{
+  "id": "releases-contract",
+  "title": "A release for another version of the app contract is refused",
+  "requires": [
+    "releases/1"
+  ],
+  "steps": [
+    {
+      "method": "PUT",
+      "as": "sam",
+      "path": "/api/publishers/acme.example",
+      "headers": {
+        "origin": "{host}",
+        "content-type": "application/json"
+      },
+      "body": "{\"keys\":[{\"id\":\"k1\",\"publicKey\":\"{publicKey:acme.example/k1}\"}]}",
+      "says": "sam pins acme.example's key k1",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "as": "sam",
+      "path": "/api/releases",
+      "headers": {
+        "origin": "{host}"
+      },
+      "release": {
+        "id": "rel-contract",
+        "sequence": 1,
+        "key": "acme.example/k1",
+        "contract": 1
+      },
+      "says": "a signed release that needs contract 1",
+      "expect": {
+        "status": 400,
+        "bodyIncludes": "needs app contract 1"
+      }
+    }
+  ]
+}

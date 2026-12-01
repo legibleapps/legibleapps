@@ -1,0 +1,37 @@
+{
+  "id": "records-shape",
+  "title": "A record is a Legible Record: the runtime writes its type, version, id, provenance, stamped fields and signature, and seq stays outside it",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/shape?key=shape-one",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "a record emitted with only the app's own field",
+      "expect": {
+        "status": 200,
+        "json": {
+          "type": "example.probe.note",
+          "version": 1,
+          "id": "shape-one",
+          "key": "shape-one",
+          "seqOutside": true,
+          "byIsMe": true,
+          "byIdentifierSystem": "legible-app",
+          "authorIsMe": true,
+          "atIsATime": true,
+          "producedBy": {
+            "app": "probe",
+            "build": "1"
+          },
+          "sourceSystem": "legible-app",
+          "signatureAlg": "ed25519"
+        },
+        "signedRecord": "record"
+      }
+    }
+  ]
+}

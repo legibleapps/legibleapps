@@ -34,7 +34,7 @@
       "app": "probe",
       "as": "alice",
       "method": "POST",
-      "path": "/emit?type=probe-note/v1",
+      "path": "/emit?type=example.probe.note",
       "headers": {
         "origin": "{app}"
       },

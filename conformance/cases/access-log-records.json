@@ -9,15 +9,15 @@
     { "app": "probe", "as": "alice", "method": "POST", "path": "/records/put?key=al-k1&note=al-secret-two", "headers": { "origin": "{app}" },
       "says": "replaces it",
       "expect": { "status": 200, "json": { "key": "al-k1", "replaced": true } } },
-    { "app": "probe", "as": "alice", "method": "POST", "path": "/records/remove?type=probe-note/v1&key=al-k1", "headers": { "origin": "{app}" },
+    { "app": "probe", "as": "alice", "method": "POST", "path": "/records/remove?type=example.probe.note&key=al-k1", "headers": { "origin": "{app}" },
       "says": "and removes it",
       "expect": { "status": 200, "json": { "removed": true } } },
     { "as": "sam", "path": "/api/access-log?kind=record&since=15m&limit=1000", "retrySeconds": 5,
       "says": "the replacement and the removal are entries: who, which app, the type without its version, and the key; the contents are in neither",
       "expect": { "status": 200,
         "entries": [
-          { "kind": "record", "who": { "sub": "alice" }, "app": "probe", "note": "replaced probe-note:al-k1" },
-          { "kind": "record", "who": { "sub": "alice" }, "app": "probe", "note": "removed probe-note:al-k1" }
+          { "kind": "record", "who": { "sub": "alice" }, "app": "probe", "note": "replaced example.probe.note:al-k1" },
+          { "kind": "record", "who": { "sub": "alice" }, "app": "probe", "note": "removed example.probe.note:al-k1" }
         ],
         "bodyExcludes": "al-secret" } }
   ]

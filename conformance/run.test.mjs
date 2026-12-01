@@ -199,6 +199,7 @@ async function releaseOf(spec, vars) {
   let zip = await packRelease({
     appDir: dir, secretKey: spec.key ? keyOf(spec.key).secretKey : undefined,
     sequence: spec.sequence, release: `${manifest.id} ${spec.sequence}`,
+    ...(spec.contract !== undefined ? { contract: spec.contract } : {}),
   });
   if (spec.damage !== undefined) {
     if (!DAMAGE.includes(spec.damage)) throw new Error(`no damage "${spec.damage}"`);
@@ -441,6 +442,36 @@ async function verifyRecords(res, at) {
   }
 }
 
+// The spec's canonical form (Legible Records § Record sets): no whitespace,
+// object keys sorted by their UTF-8 bytes, numbers as JavaScript writes them.
+function specCanonical(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(specCanonical).join(",")}]`;
+  const keys = Object.keys(value).filter((k) => value[k] !== undefined).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${specCanonical(value[k])}`).join(",")}}`;
+}
+
+// signedRecord: the body's member of that name is a record whose own
+// signature (the contract's § A record's signature) verifies: Ed25519 over
+// "<$type> v<version>\n" and its content line without signature, by a key in
+// the host's key set, the publisher being the host's hostname.
+async function verifySignedRecord(res, name, at) {
+  const record = JSON.parse(res.body)[name];
+  assert.ok(record && typeof record === "object", `${at}: the body has a record under ${name}`);
+  const { signature, produced_by, source, ...content } = record;
+  assert.ok(signature && signature.alg === "ed25519" && typeof signature.value === "string", `${at}: the record has an ed25519 signature`);
+  assert.equal(signature.publisher, new URL(runtime.url(null)).hostname, `${at}: its publisher is the host's hostname`);
+  const set = await runtime.request(`${runtime.url(null)}/.well-known/legible-records/keys.json`, { method: "GET", headers: {} });
+  assert.equal(set.status, 200, `${at}: the key set`);
+  const key = (JSON.parse(set.body).keys ?? []).find((k) => k.id === signature.key);
+  assert.ok(key, `${at}: its key ${signature.key} is in the key set`);
+  const pub = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: key.public_key }, format: "jwk" });
+  const message = Buffer.from(`${record.$type} v${record.version}\n${specCanonical(content)}`, "utf8");
+  assert.ok(verify(null, message, pub, Buffer.from(signature.value, "base64url")), `${at}: its signature verifies`);
+  const changed = Buffer.from(`${record.$type} v${record.version}\n${specCanonical({ ...content, by: { emails: ["someone-else@example.test"] } })}`, "utf8");
+  assert.ok(!verify(null, changed, pub, Buffer.from(signature.value, "base64url")), `${at}: it covers the stamped fields`);
+}
+
 // The access log's export (runtime profile access-log/1): its page's entries.
 function checkEntries(res, e, app, vars, at) {
   const entries = JSON.parse(res.body).entries;
@@ -506,7 +537,10 @@ function check(res, e, app, vars, at, seconds) {
   if (e.bodyExcludes !== undefined) assert.ok(!res.body.includes(e.bodyExcludes), `${at}: body should not include ${JSON.stringify(e.bodyExcludes)}`);
   if (e.json) {
     const got = JSON.parse(res.body);
-    for (const [k, v] of Object.entries(e.json)) assert.deepEqual(got[k], v, `${at}: json ${k}`);
+    const filled = (v) => typeof v === "string" ? fill(v, app, vars)
+      : Array.isArray(v) ? v.map(filled)
+      : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, filled(x)])) : v;
+    for (const [k, v] of Object.entries(e.json)) assert.deepEqual(got[k], filled(v), `${at}: json ${k}`);
   }
   if (e.entries || e.entriesAbsent || e.entriesHave || e.entriesCount !== undefined) checkEntries(res, e, app, vars, at);
   if (e.records) checkRecords(res, e.records, app, vars, at);
@@ -625,6 +659,7 @@ async function runStep(step, n, vars, running) {
     try {
       check(res, step.expect ?? {}, app, vars, at, (Date.now() - started) / 1000);
       if (step.expect?.recordsVerified) await verifyRecords(res, at);
+      if (step.expect?.signedRecord) await verifySignedRecord(res, step.expect.signedRecord, at);
       if (step.saveBodyAs) vars[step.saveBodyAs] = res.body;
       // saveJson: { "<name>": "<top-level key>" }, that key's value as text.
       for (const [name, key] of Object.entries(step.saveJson ?? {})) vars[name] = String(JSON.parse(res.body)[key]);

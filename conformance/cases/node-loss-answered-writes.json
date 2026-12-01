@@ -79,15 +79,13 @@
     {
       "app": "probe",
       "as": "alice",
-      "path": "/records/get?type=probe-note/v1&key=nl-k",
+      "path": "/records/get?type=example.probe.note&key=nl-k",
       "says": "the record is there",
       "expect": {
         "status": 200,
         "json": {
           "key": "nl-k",
-          "body": {
-            "note": "nl-note"
-          }
+          "note": "nl-note"
         }
       }
     },

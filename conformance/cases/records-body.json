@@ -9,7 +9,7 @@
       "path": "/records/body?kind=list",
       "headers": { "origin": "{app}" },
       "says": "a body that isn't an object is refused",
-      "expect": { "status": 403, "bodyIncludes": "body must be an object" }
+      "expect": { "status": 403, "bodyIncludes": "fields must be an object" }
     },
     {
       "app": "probe",
@@ -18,7 +18,7 @@
       "path": "/records/body?kind=large",
       "headers": { "origin": "{app}" },
       "says": "a body of more than 256 KiB of JSON, counted as UTF-8 bytes, is refused",
-      "expect": { "status": 403, "bodyIncludes": "record body too large" }
+      "expect": { "status": 403, "bodyIncludes": "record too large" }
     },
     {
       "app": "probe",

@@ -1,0 +1,132 @@
+{
+  "id": "records-host-fields",
+  "title": "An app can't set a field the runtime writes: its type, version and id, provenance, a stamped field or the signature",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/set?field=by",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "by set by the app",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: by is set by the host"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/set?field=by_email",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "by_email set by the app",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: by_email is set by the host"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/set?field=at",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "at set by the app",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: at is set by the host"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/set?field=signature",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "signature set by the app",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: signature is set by the host"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/set?field=produced_by",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "produced_by set by the app",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: produced_by is set by the host"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/set?field=source",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "source set by the app",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: source is set by the host"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/set?field=%24type",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "$type set by the app",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: $type is set by the host"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/set?field=version",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "version set by the app",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: version is set by the host"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/set?field=id",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "id set by the app",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: id is set by the host"
+      }
+    }
+  ]
+}

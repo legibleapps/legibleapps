@@ -8,7 +8,7 @@
 // Provisional: defined here, not (yet) in the Legible Records spec.
 export const RELEASE_TYPE = "org.legiblerecords.software.release";
 // The app contract this host offers (legibleapps/spec/app-contract.md).
-export const CONTRACT = 1;
+export const CONTRACT = 2;
 
 // The most an SBOM may be, so a release can't make the host parse or keep
 // something huge.
@@ -110,8 +110,9 @@ export function authorityOf(manifest) {
   const m = manifest ?? {};
   return {
     audience: m.audience === "signer" ? "signer" : "staff",
-    reads: [...(m.records?.read ?? [])].sort(byText),
-    emits: (m.records?.emit ?? []).map((e) => ({ type: e.type, tier: e.tier })).sort((a, b) => byText(a.type, b.type)),
+    // A type at its version, as people read it: example.note v1.
+    reads: (m.records?.read ?? []).map((r) => `${r.type} v${r.version}`).sort(byText),
+    emits: (m.records?.emit ?? []).map((e) => ({ type: `${e.type} v${e.version}`, tier: e.tier })).sort((a, b) => byText(a.type, b.type)),
     streams: (m.streams ?? []).map((s) => ({ name: s.name, type: s.type, version: s.version ?? null })).sort((a, b) => byText(a.name, b.name) || byText(a.type, b.type)),
     egress: (m.egress ?? []).map((e) => e.credential).sort(byText),
     schedule: m.schedule?.every ?? null,

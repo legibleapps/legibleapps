@@ -1,0 +1,24 @@
+{
+  "id": "records-deploy-refused",
+  "title": "A deploy refuses a record type it has no schema for, or whose schema stamps a field the runtime can't fill",
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-no-schema",
+      "says": "a type with no schema",
+      "expect": {
+        "installed": false,
+        "messageIncludes": "no schema for example.probe.unschemed/v1"
+      }
+    },
+    {
+      "action": "install",
+      "appDir": "probe-stamp-ref",
+      "says": "a stamped ref(person) field",
+      "expect": {
+        "installed": false,
+        "messageIncludes": "example.probe.pick: can't stamp by"
+      }
+    }
+  ]
+}

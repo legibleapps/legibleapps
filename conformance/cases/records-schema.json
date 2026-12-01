@@ -1,0 +1,20 @@
+{
+  "id": "records-schema",
+  "title": "A record that fails its type's schema is refused, naming the field, and nothing is kept",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/invalid",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "note must be a string",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: invalid record: /note"
+      }
+    }
+  ]
+}

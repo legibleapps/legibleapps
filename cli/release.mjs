@@ -55,7 +55,7 @@ const FIXTURE_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 // The app's fixtures, as a release carries them: for each folder under
 // fixtures/, in name order, one file, { people, records }, its records as
-// records.jsonl writes them ({ type, as, body, id?, key? }, as a person's
+// records.jsonl writes them ({ type, as, fields, key? }, as a person's
 // sub). Throws for a record of a type the manifest doesn't emit, or an
 // email that isn't invented.
 export function packFixtures(appDir, manifest) {
@@ -71,7 +71,7 @@ export function packFixtures(appDir, manifest) {
       people,
       records: records.map((r, i) => {
         if (!emits.has(r.type)) throw new Error(`${at}: record ${i + 1} is a ${r.type}, which ${manifest.id} doesn't emit`);
-        return { type: r.type, as: r.as.sub, body: r.body, ...(r.id ? { id: r.id } : {}), ...(r.key ? { key: r.key } : {}) };
+        return { type: r.type, as: r.as.sub, fields: r.fields, ...(r.key ? { key: r.key } : {}) };
       }),
     };
     const text = JSON.stringify(packed);
@@ -86,8 +86,9 @@ export function packFixtures(appDir, manifest) {
 
 // The signed release's bytes. No secretKey leaves it unsigned (for tests).
 // source is "URL@COMMIT": the record's source refs, system git. say, if
-// given, is told what each fixture packed.
-export async function packRelease({ appDir, secretKey, sequence, release, notes, source, say = () => {} }) {
+// given, is told what each fixture packed. contract is the app contract the
+// release says it needs: this one's by default (another only for tests).
+export async function packRelease({ appDir, secretKey, sequence, release, notes, source, contract = CONTRACT, say = () => {} }) {
   const built = await buildApp(appDir);
   const bundleJson = readFileSync(`${built.dir}/bundle.json`);
   // The SBOM build wrote, signed with the release so a host can check what the app is made of.
@@ -97,7 +98,7 @@ export async function packRelease({ appDir, secretKey, sequence, release, notes,
   const refs = source === undefined ? undefined : source.includes("@") ? [source.slice(0, source.lastIndexOf("@")), source.slice(source.lastIndexOf("@") + 1)] : [source];
   const record = {
     $type: RELEASE_TYPE, version: 1, id: product, product, release,
-    sequence: Number(sequence), platform: { name: "legible-app", contract: CONTRACT },
+    sequence: Number(sequence), platform: { name: "legible-app", contract },
     artifact: { sha256: sha(bundleJson), name: "bundle.json", media_type: "application/vnd.legibleapps.app+json" },
     sbom: { sha256: sha(sbom), name: "sbom.cdx.json", media_type: SBOM_MEDIA_TYPE },
     ...(refs ? { source: { system: "git", refs } } : {}),

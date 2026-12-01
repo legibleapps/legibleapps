@@ -59,7 +59,7 @@ an app). A case that relies on a state sets it up itself.
   "id": "sign-only-on-non-get",
   "title": "A record is signed only in a request other than GET or HEAD",
   "steps": [
-    { "app": "probe", "as": "sam", "path": "/emit?type=probe-note/v1",
+    { "app": "probe", "as": "sam", "path": "/emit?type=example.probe.note",
       "says": "so an emit in a GET is refused",
       "expect": { "status": 403, "bodyIncludes": "no actor token" } }
   ]

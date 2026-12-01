@@ -1,6 +1,6 @@
 # The app contract
 
-**Version 1, a draft.** Legible Apps: what an app may rely on, and what a
+**Version 2, a draft.** Legible Apps: what an app may rely on, and what a
 runtime guarantees whatever an app does. Published as a draft, below the
 first stable release, until the places it leaves unsettled are worked
 through. It describes what the code on `main` does;
@@ -215,39 +215,71 @@ the contract.
 `this.env.RECORDS`:
 
 Records are the app's published state, not its history: what is true now,
-which the host's feed carries and Track keeps the history of. Each record
-has a **key**, and there is at most one record per type (whatever its
-version) and key.
+which the host's feed carries. Each is a
+[Legible Record](https://github.com/legiblerecords/spec/blob/main/spec/records.md)
+of a type the manifest declares (§ The manifest), checked against its
+schema before it is kept. Each has a **key**, its `id`, and there is at most
+one record per type (whatever its version) and key.
 
-- **`emit(actorToken, type, body, { key })`** signs `body` as the person
-  whose request the token came with, and keeps it. `type` must be under the
-  manifest's `records.emit`, and the person's tier at least that entry's
-  `tier`. `body` is an object of at most 256 KiB (262,144 bytes) of JSON,
-  counted as UTF-8. It is taken as `JSON.stringify` has it, and that is what
-  is signed and kept: `undefined` in a list, and `NaN`, become `null`, and a
-  field that is `undefined` is left out. A body `JSON.stringify` can't write
-  (a `BigInt`) is refused. With `key`, it
-  replaces the record of the same type (any version) with that key, if there
-  is one; without, it gets a new random key, so it is a new record. A key is
-  lowercase letters, digits and single hyphens, at most 128 characters:
-  never two hyphens together, nor one first or last.
-  Returns the signed record with its `seq`, and `replaced: true` if it
-  replaced one.
+**Schemas.** A type's schema comes from where a stream's does (§ Streams):
+for a `tech.monorail.*` type, the runtime's own copy; for any other, the
+app's `schemas/<type>/v<version>.json`, named in the manifest. A deploy
+refuses a type it has no schema for (`no schema for <type>/v<version>`).
+
+**What the app writes and what the runtime writes.** An app gives a type's
+own fields. The runtime writes the rest, and refuses an app's value for any
+of it (`<field> is set by the host`):
+
+- `$type` and `version`, from the manifest, and `id`, the key;
+- `produced_by`: `{ app: "<app id>", build: "<app version>" }`;
+- `source`: `{ system: "legible-app", refs: ["<host id>"], as_of: "<when it was kept>" }`;
+- every **stamped field** of the type (`x-stamp` in its schema:
+  [Legible Records § Stamped fields](https://github.com/legiblerecords/spec/blob/main/spec/records.md#stamped-fields)).
+  `actor` and `author` are the person whose actor token emits it: a
+  `personMatch` field gets `{ emails: [<email>], name: <name>, identifiers:
+  [{ system: "legible-app:<host's hostname>", id: "<iss>|<sub>" }] }`, an
+  `email` field the email. `author` keeps the value of the record it
+  replaces. `at` is the time the record is kept. A deploy refuses a type
+  with a stamped field the runtime can't fill (`<type>: can't stamp <field>`),
+  such as a `ref(person)`;
+- `signature`, for a type whose schema has a `signature` field with `alg`,
+  `publisher`, `key` and `value` (§ A record's signature).
+
+`emit` and its siblings:
+
+- **`emit(actorToken, type, fields, { key })`** keeps a record of `type` (an
+  identifier: the version is the manifest's) as the person whose request the
+  token came with. `type` must be under the manifest's `records.emit`, and
+  the person's tier at least that entry's `tier`. `fields` is an object of at
+  most 256 KiB (262,144 bytes) of JSON, counted as UTF-8, taken as
+  `JSON.stringify` has it: `undefined` in a list, and `NaN`, become `null`,
+  and a field that is `undefined` is left out. A value `JSON.stringify` can't
+  write (a `BigInt`) is refused. The record, the app's fields with the
+  runtime's, must pass the type's schema. With `key`, it replaces the record
+  of the same type (any version) with that key, if there is one; without, it
+  gets a new random key, so it is a new record. A key is lowercase letters,
+  digits and single hyphens, at most 128 characters: never two hyphens
+  together, nor one first or last. Returns `{ record, key, seq, replaced }`.
 - **`remove(actorToken, type, key)`** deletes the record of that type (any
   version) and key, with the same token, grant and tier emitting it needs.
   Returns whether there was one.
-- **`get(type, key)`** returns the record of exactly that type (version
-  included) and key, or `null`. `type` must be under `records.read`.
-- **`list(type, { after, limit, actorSub })`** returns records of a type
-  under the manifest's `records.read`, in the order they were last written:
-  those after `seq` `after`, at most `limit` (500 by default, 1,000 at
-  most), and only one person's with `actorSub`. `after` is a whole number
-  from 0, `limit` one from 1 (over 1,000 is taken as 1,000), and `actorSub`
-  a string; anything else is refused. `seq` grows with every write, across all types, so it orders
-  records of different types too. Records of a type are every
-  record of it, from any app. A replaced record comes back with a new `seq`;
-  a removed one doesn't come back at all, so `after` shows what changed but
-  not what was removed (the feed does).
+- **`get(type, key)`** returns `{ record, key, seq }` for the record of that
+  type and key, at the version `records.read` names, or `null`. `type` must
+  be under `records.read`.
+- **`list(type, { after, limit, actorSub })`** returns `{ record, key, seq }`
+  items of a type under `records.read`, at the version it names, in the
+  order they were last written: those after `seq` `after`, at most `limit`
+  (500 by default, 1,000 at most), and only those last written by the
+  person with that `sub` with `actorSub`. `after` is a whole number from 0,
+  `limit` one from 1 (over 1,000 is taken as 1,000), and `actorSub` a
+  string; anything else is refused. `seq` grows with every write, across all
+  types, so it orders records of different types too. Records of a type are
+  every record of it, from any app. A replaced record comes back with a new
+  `seq`; a removed one doesn't come back at all, so `after` shows what
+  changed but not what was removed (the feed does).
+
+`seq`, and who last wrote a record (for `actorSub`), are the runtime's,
+kept beside the record and never in it.
 
 A replacement or a removal is an entry in the host's access log: who,
 which app, and the record's type and key, never its contents (on a runtime
@@ -257,7 +289,8 @@ the app makes up, never an email address.
 
 `emit` checks in this order and refuses at the first that fails: the token
 (none, then one that doesn't open, has expired or is another app's), then
-the type, then the tier, then the key, then the body. `remove` checks the
+the type, then the tier, then the key, then the fields (an object, JSON, its
+size, then the runtime's fields), then the schema. `remove` checks the
 token, the type, the tier, then the key.
 
 Refusals are thrown with these messages, which callers may match on:
@@ -270,43 +303,43 @@ Refusals are thrown with these messages, which callers may match on:
 | A person below the type's tier | `<type> requires tier <tier>` |
 | A type the manifest doesn't let it read | `record type not readable: <type>` |
 | A key that isn't lowercase letters, digits and single hyphens | `record key must be` |
-| A body that isn't an object | `body must be an object` |
-| A body that isn't JSON | `body must be JSON` |
-| A body of more than 256 KiB of JSON | `record body too large` |
+| Fields that aren't an object | `fields must be an object` |
+| Fields that aren't JSON | `fields must be JSON` |
+| Fields of more than 256 KiB of JSON | `record too large` |
+| A field the runtime writes | `<field> is set by the host` |
+| A record that fails its schema | `invalid record: <JSON pointer>` |
 | `list` options that aren't as above | `list: ` |
 
-**A record**, as `emit` returns it and an export carries it:
+### A record's signature
+
+A type whose schema has a `signature` field of that shape (as
+`tech.monorail.policy.acknowledgment` and `tech.monorail.policy.document`
+have) is signed by the host: Ed25519 over the UTF-8 bytes of
+`"<$type> v<version>\n"` followed by the record's content line without
+`signature` ([Legible Records § Content lines](https://github.com/legiblerecords/spec/blob/main/spec/records.md#content-lines):
+its canonical line without `produced_by`, `source` and the final newline).
+`alg` is `ed25519`, `publisher` the host's hostname, and `key` the id of a
+key in the host's key set at `/.well-known/legible-records/keys.json` on
+that hostname ([Legible Records § Key sets](https://github.com/legiblerecords/spec/blob/main/spec/records.md#key-sets)).
+Stamped fields are signed with the rest, so a signed record is the host's
+statement of who acted. A type without the field isn't signed one record at
+a time; the feed's bundle signature covers it.
+
+**A record**, as `emit`, `get` and `list` return it:
 
 ```json
 {
-  "format": "legible-record/v0",
-  "id": "<random UUID>", "key": "<key>", "type": "<type>", "issuedAt": "<ISO 8601>", "host": "<host id>",
-  "actor": { "sub": "…", "iss": "…", "name": "…", "email": "…", "tier": "staff" },
-  "provenance": { "app": "<app id>", "appVersion": 1, "bundleHash": "<hex>" },
-  "body": { },
-  "signature": { "alg": "Ed25519", "keyId": "<key id>", "value": "<base64url>" },
-  "seq": 1
+  "$type": "org.example.note", "version": 1, "id": "<key>",
+  "note": "…",
+  "by": { "emails": ["…"], "name": "…", "identifiers": [{ "system": "legible-app:<hostname>", "id": "<iss>|<sub>" }] },
+  "at": "2026-12-01T15:04:05.000Z",
+  "signature": { "alg": "ed25519", "publisher": "<hostname>", "key": "<key id>", "value": "<base64url>" },
+  "produced_by": { "app": "<app id>", "build": "1" },
+  "source": { "system": "legible-app", "refs": ["<host id>"], "as_of": "2026-12-01T15:04:05.000Z" }
 }
 ```
 
-`id` is new with every record, so a replacement has a new `id` and the same
-`key`. A record from before keys has no `key` field: its key is its `id`.
-`emit` also returns `replaced`, which is not part of the record.
-
-The signature is Ed25519 over the UTF-8 bytes of the record without
-`signature` and `seq`, written as JSON with no whitespace and every object's
-keys sorted (JavaScript's default sort, by UTF-16 code unit; a key whose
-value is `undefined` is left out). The key is in the host's key set at
-`/.well-known/legible-records/keys.json` on the host's own hostname
-([Legible Records § Key sets](https://github.com/legiblerecords/spec/blob/c3ead4a7b1f8dd3b6d6356f941611bada9d2f377/spec/records.md#key-sets)),
-whose `keyId` is the first 16 hex digits of the SHA-256 of the raw 32-byte
-public key. `host` is the host's id, from the runtime's configuration
-(`dev` in a runtime run for development, whose key is new each time it starts). Streams
-use another canonical form, the spec's, which sorts keys by UTF-8 bytes
-(§ Streams); the two differ only for keys outside the Basic Multilingual
-Plane, and each is used only where it is stated. This
-envelope becomes the spec's record shape when records move to it (the
-current-state records design).
+with `by` stamped `actor` and `at` stamped `at` in that type's schema.
 
 ## Calling out
 
@@ -678,8 +711,8 @@ empty: `egress: []` declares the binding, with no credentials.
 | `compatibilityDate` | no | The Workers compatibility date; `2026-01-01` by default |
 | `audience` | no | `staff` (the default) or `signer`: the lowest tier that may use the app |
 | `limits.cpuMs` | no | CPU time per request, in milliseconds (time spent running the app's code, not waiting): a whole number from 1; 1,000 by default; more than 5,000 is taken as 5,000 |
-| `records.emit` | no | `[{ type, tier }]`: the types it may emit, each once, and the lowest tier that may cause each. A type is `<name>/v<n>`, and not `app-approval/v<n>` or `publisher-trust/v<n>`: a signer's approval of a release, and a signer's trust in a catalog's publisher, are the host's records |
-| `records.read` | no | `[type]`: the types it may read |
+| `records.emit` | no | `[{ type, version, tier, schema? }]`: the types it may emit, each once, at one version, and the lowest tier that may cause each. `type` a type identifier; `schema` the path `schemas/<type>/v<version>.json` for a type that isn't `tech.monorail.*`, and absent for one that is (§ Records). Not the type `app-approval` or `publisher-trust`, at any version: a signer's approval of a release, and a signer's trust in a catalog's publisher, are the host's records |
+| `records.read` | no | `[{ type, version, schema? }]`: the types it may read, each at one version, with `schema` as in `records.emit` |
 | `assets` | no | `{ dir, build?, fallback? }`: its static files (§ Static files) |
 | `egress` | no | `[{ credential }]`: at most 10 credential names, `^[a-z0-9][a-z0-9-]{0,39}$`, it may call out with (§ Calling out) |
 | `streams` | no | `[{ name, type, version, schema? }]`: the streams it publishes. `name` as an `id`; `type` a type identifier; `schema` the path `schemas/<type>/v<version>.json` for a type that isn't `tech.monorail.*`, and absent for one that is (§ Streams) |
@@ -689,9 +722,9 @@ empty: `egress: []` declares the binding, with no credentials.
 
 A deploy of a manifest that declares a name the runtime keeps for itself is
 refused, saying why: the `id` `host` with a message that includes
-`id host is taken`, and `app-approval/v<n>`, at any version, in
-`records.emit` with one that includes `app-approval records are the host's`, and
-`publisher-trust/v<n>`, at any version, with one that includes
+`id host is taken`, a `records.emit` type `app-approval`, at any version,
+with one that includes `app-approval records are the host's`, and
+`publisher-trust`, at any version, with one that includes
 `publisher-trust records are the host's`. Those words are
 fixed; the rest of the message is the runtime's own. So are those of a
 deploy that declares `typst` with a profile the runtime doesn't claim
@@ -795,7 +828,7 @@ These hold whatever an app's code does.
 | A scheduled run can't sign | no actor token outside a person's request, and none that outlives its request | [scheduled-cannot-sign](../conformance/cases/scheduled-cannot-sign.json) |
 | A job runs apart from the app: with the run's times and its env only, and no `ctx`; the app's requests are answered while it runs, by the app's own instance | `apphost.js`: `runScheduled`, a Worker of its own under `job.js`'s wrapper | [job-runs-apart](../conformance/cases/job-runs-apart.json) |
 | `SCHEDULE.status` gives an app its schedule's interval, next run, a run under way, and the last success and error | `capabilities.js`: `Schedule`, `registry.js`: `scheduleOf` | [schedule-status](../conformance/cases/schedule-status.json) |
-| A deploy refuses a manifest that declares a name the runtime keeps for itself: the id `host`, or `app-approval/v<n>` or `publisher-trust/v<n>` in `records.emit` | `manifest.js`: `validateManifest`, `util.js`: `PLATFORM_APP_ID` | [emit-reserved-types](../conformance/cases/emit-reserved-types.json), [reserved-app-ids](../conformance/cases/reserved-app-ids.json) |
+| A deploy refuses a manifest that declares a name the runtime keeps for itself: the id `host`, or the type `app-approval` or `publisher-trust` in `records.emit` | `manifest.js`: `validateManifest`, `util.js`: `PLATFORM_APP_ID` | [emit-reserved-types](../conformance/cases/emit-reserved-types.json), [reserved-app-ids](../conformance/cases/reserved-app-ids.json) |
 | A scheduled run is a job: a deploy refuses a module whose `App` has `scheduled()`, and a schedule with no job | `index.js`: `deployBundle`, `job.js`: `handlersOf` | [scheduled-is-a-job](../conformance/cases/scheduled-is-a-job.json) |
 | `STATE` keeps JSON values, lists them by prefix in key order, and refuses a value with no JSON, a key out of bounds and more than 1 MiB in all | `apphost.js`: `statePut` and the rest, `capabilities.js`: `State` | [state-json](../conformance/cases/state-json.json) |
 | A request that runs too long is stopped at the CPU limit, not long after it, with a `500`, and the app keeps serving | `apphost.js`: `limits.cpuMs`, capped | [cpu-limit](../conformance/cases/cpu-limit.json) |
@@ -811,7 +844,12 @@ These hold whatever an app's code does.
 | A record emitted with a key replaces the record of its type (any version) with that key | `records.js`, `registry.js`: `appendRecord` | [records-keyed](../conformance/cases/records-keyed.json) |
 | An app removes a record only as a person using it, in a request other than `GET` or `HEAD`, with the grant and tier emitting it needs | `capabilities.js`: `Records.remove` | [records-remove](../conformance/cases/records-remove.json) |
 | `get` reads one record by type and key, only of a type the app may read | `capabilities.js`: `Records.get` | [records-get](../conformance/cases/records-get.json) |
-| A record's body is an object of at most 256 KiB of JSON, signed and kept as `JSON.stringify` has it | `records.js`: `emitRecord` | [records-body](../conformance/cases/records-body.json) |
+| An app's fields are an object of at most 256 KiB of JSON, kept as `JSON.stringify` has it | `records.js`: `emitRecord` | [records-body](../conformance/cases/records-body.json) |
+| A record is a Legible Record: the runtime writes its `$type`, `version`, `id`, `produced_by`, `source`, its stamped fields and its signature, and `seq` stays outside it | `records.js`: `emitRecord` | [records-shape](../conformance/cases/records-shape.json) |
+| A stamped `actor` field is whoever last wrote the record, and a stamped `author` field keeps whoever created it | `records.js`: `emitRecord` | [records-stamps](../conformance/cases/records-stamps.json) |
+| An app's value for a field the runtime writes is refused | `records.js`: `emitRecord` | [records-host-fields](../conformance/cases/records-host-fields.json) |
+| A record that fails its type's schema is refused, naming the field | `records.js`: `emitRecord` | [records-schema](../conformance/cases/records-schema.json) |
+| A deploy refuses a record type with no schema, or one whose schema stamps a field the runtime can't fill | `manifest.js`: `validateManifest` | [records-deploy-refused](../conformance/cases/records-deploy-refused.json) |
 | `list` takes only whole-number `after` and `limit` and a string `actorSub`, and returns at most `limit` records | `capabilities.js`: `Records.list` | [records-list-options](../conformance/cases/records-list-options.json) |
 | An app emits only the types its manifest declares, and each only for a person at that type's tier or above | `records.js`: `emitRecord` | [emit-declared-types](../conformance/cases/emit-declared-types.json), [emit-tier](../conformance/cases/emit-tier.json) |
 | A record is signed only in a request other than `GET` or `HEAD`, and only as the person making it | `index.js`: the actor token is minted only then; `capabilities.js`: `Records.emit` | [sign-only-on-non-get](../conformance/cases/sign-only-on-non-get.json) |
@@ -890,6 +928,12 @@ What the runtime doesn't guarantee yet, said as plainly as what it does:
   relied on it.
 - Each change comes with its cases, run against the code before the change
   to see them fail.
+
+**Version 2** made records Legible Records (§ Records): `emit` takes a type
+identifier and the type's own fields, the manifest's `records` name a
+version and a schema, the runtime writes the platform fields, stamped fields
+and signature, and `get` and `list` return `{ record, key, seq }`. A release
+for version 1 is refused.
 
 Coming next, each in the change that builds it: the host's feed, and
 declared link destinations (`links`).
