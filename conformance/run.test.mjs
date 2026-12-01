@@ -461,6 +461,17 @@ function checkEntries(res, e, app, vars, at) {
   if (e.entriesCount !== undefined) assert.equal(entries.length, e.entriesCount, `${at}: entries`);
 }
 
+// A time bound in seconds: a number, or { param, times, plus }, a parameter
+// the runtime declared for a profile the case requires, times `times`
+// (1 if absent), plus `plus` (0): { "param": "cpuMs", "times": 0.002,
+// "plus": 1 } is twice cpuMs, in seconds, and one more.
+function secondsOf(bound, vars) {
+  if (typeof bound === "number") return bound;
+  const value = vars[PARAMS]?.[bound.param];
+  if (value === undefined) throw new Error(`no parameter "${bound.param}" in the profiles this case requires`);
+  return value * (bound.times ?? 1) + (bound.plus ?? 0);
+}
+
 function check(res, e, app, vars, at, seconds) {
   // either: [expect, ...], passing when any one of them does (each checked
   // as a whole expect), as when a read may fail or give what was written.
@@ -471,8 +482,14 @@ function check(res, e, app, vars, at, seconds) {
     }
     assert.fail(`${at}: none of ${e.either.length} outcomes held (status ${res.status}, ${JSON.stringify(res.body.slice(0, 200))}):\n${fails.join("\n")}`);
   }
-  if (e.minSeconds !== undefined) assert.ok(seconds >= e.minSeconds, `${at}: answered in ${seconds.toFixed(1)} s, sooner than ${e.minSeconds} s`);
-  if (e.maxSeconds !== undefined) assert.ok(seconds <= e.maxSeconds, `${at}: answered in ${seconds.toFixed(1)} s, later than ${e.maxSeconds} s`);
+  if (e.minSeconds !== undefined) {
+    const min = secondsOf(e.minSeconds, vars);
+    assert.ok(seconds >= min, `${at}: answered in ${seconds.toFixed(1)} s, sooner than ${min} s`);
+  }
+  if (e.maxSeconds !== undefined) {
+    const max = secondsOf(e.maxSeconds, vars);
+    assert.ok(seconds <= max, `${at}: answered in ${seconds.toFixed(1)} s, later than ${max} s`);
+  }
   if (e.status !== undefined) assert.equal(res.status, e.status, `${at}: status`);
   if (e.statusAtLeast !== undefined) assert.ok(res.status >= e.statusAtLeast, `${at}: status ${res.status} is under ${e.statusAtLeast}`);
   for (const [name, want] of Object.entries(e.headers ?? {})) {

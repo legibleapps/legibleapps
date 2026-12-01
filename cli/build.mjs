@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { assetPathError, bundleHashOf, MAX_FILE_BYTES, MAX_FILES, TYPST_PROFILE, typstPathError } from "./lib/bundle.js";
+import { embeddingError, FONT_FILE, licenceBeside } from "./lib/fonts.js";
 import { codeComponents, makeSbom, packageOf, sourceComponent, sbomText, staticComponents, versionIn } from "./sbom.mjs";
 
 // The SDK (@legibleapps/sdk, a dependency of this package) is bundled into each
@@ -254,6 +255,14 @@ function buildTypst(dir, typst) {
     if (why) throw new Error(`${typst.dir}/${path}: ${why}`);
     if (files[path].length > MAX_FILE_BYTES) throw new Error(`${typst.dir}/${path}: larger than ${MAX_FILE_BYTES} bytes`);
   }
+  // A font goes into every PDF that uses it, so it needs a licence that
+  // says so: a licence file beside it, and an fsType that allows embedding.
+  const paths = Object.keys(files);
+  for (const path of paths.filter((p) => FONT_FILE.test(p))) {
+    if (!licenceBeside(path, paths)) throw new Error(`${typst.dir}/${path}: a font needs its licence beside it (a file named LICENSE, LICENCE, COPYING or OFL, such as OFL.txt)`);
+    const why = embeddingError(files[path]);
+    if (why) throw new Error(`${typst.dir}/${path}: ${why}`);
+  }
   return files;
 }
 
@@ -285,7 +294,17 @@ function streamSchemas(dir, streams) {
 // The SBOM of what shipped: the code's packages and, for an app with static
 // files, what its source maps or lockfile say about them. A code component wins
 // over a static one with the same purl.
-function codeSbom(dir, manifest, metafile, realOf, files) {
+// The fonts among the Typst files, for the SBOM: each with its path, hash and
+// the licence file beside it.
+function fontFiles(typstFiles) {
+  if (!typstFiles) return [];
+  const paths = Object.keys(typstFiles);
+  return paths.filter((p) => FONT_FILE.test(p)).sort().map((path) => ({
+    path, sha256: createHash("sha256").update(typstFiles[path]).digest("hex"), licence: licenceBeside(path, paths),
+  }));
+}
+
+function codeSbom(dir, manifest, metafile, realOf, files, typstFiles) {
   const { components, source } = codeComponents(metafile, realOf);
   if (source.length) components.push(sourceComponent(source, realOf));
   let staticFiles = "none";
@@ -299,6 +318,7 @@ function codeSbom(dir, manifest, metafile, realOf, files) {
     app: { id: manifest.id, version: manifest.version },
     components,
     staticFiles,
+    fonts: fontFiles(typstFiles),
     tool: { version: CLI_VERSION },
   });
 }
@@ -355,7 +375,7 @@ export async function buildApp(appDir) {
     code, assets, ...(typst ? { typst } : {}),
   };
   writeFileSync(join(outDir, "bundle.json"), JSON.stringify(bundle));
-  const sbom = codeSbom(dir, manifest, result.metafile, realOf, files);
+  const sbom = codeSbom(dir, manifest, result.metafile, realOf, files, typstFiles);
   writeFileSync(join(outDir, "sbom.cdx.json"), sbomText(sbom));
   return { dir: outDir, ...bundle, sbom };
 }

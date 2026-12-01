@@ -4,6 +4,7 @@
 // what a case asks and reports the PDF it got, or the render's error as
 // text (422). Uses only the app contract.
 import { LegibleApp } from "legible:app";
+import MONO from "./mono-font.js";
 
 const TODAY = "2026-12-01";
 
@@ -57,6 +58,13 @@ export class App extends LegibleApp {
           },
         }));
 
+      // callfont.typ asks for Atkinson Hyperlegible Mono, which only this
+      // call's files have: a call's file is no font, so the PDF can't use it.
+      case "/callfont": {
+        const font = Uint8Array.from(atob(MONO), (c) => c.charCodeAt(0));
+        return answer(() => T.render({ main: "/callfont.typ", today: TODAY, files: { "fonts/AtkinsonHyperlegibleMono-Regular.ttf": font } }));
+      }
+
       // The same call twice: are the PDFs the same bytes?
       case "/twice": {
         const call = { main: q("main"), today: TODAY, inputs: { name: "Sam Example" } };
@@ -78,12 +86,26 @@ export class App extends LegibleApp {
         return answer(() => T.render(call));
       }
 
-      // ?n= renders of loop.typ at once, each until the CPU limit stops it;
-      // answers once they all have.
+      // ?n= renders of loop.typ at once (times ?times=, 1 if absent), each
+      // until the CPU limit stops it; answers once they all have.
       case "/hold": {
-        const n = Math.max(1, Number(q("n")) || 1);
+        const n = Math.max(1, Number(q("n")) || 1) * Math.max(1, Number(q("times")) || 1);
         const results = await Promise.allSettled(Array.from({ length: n }, () => T.render({ main: "/loop.typ", today: TODAY })));
         return Response.json({ stopped: results.filter((r) => r.status === "rejected").length });
+      }
+
+      // ?renders=&cpuMs=, the profile's: enough renders of loop.typ to keep
+      // every slot busy for over 30 seconds, then one more, asked for in
+      // the same turn, so it is last in this app's line. That one can't
+      // start within 30 seconds; it answers as soon as it is refused. (The
+      // renders of loop.typ still waiting then are refused with it; those
+      // running end at the CPU limit.)
+      case "/busy": {
+        const renders = Number(q("renders")), cpuMs = Number(q("cpuMs"));
+        if (!(renders >= 1) || !(cpuMs >= 1)) return new Response("renders and cpuMs?", { status: 400 });
+        const n = renders * Math.ceil(32_000 / cpuMs);
+        for (let i = 0; i < n; i++) T.render({ main: "/loop.typ", today: TODAY }).catch(() => {});
+        return answer(() => T.render({ main: "/letter.typ", today: TODAY }));
       }
 
       // A call over 16 MiB: one file of 17 MiB.

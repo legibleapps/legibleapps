@@ -32,10 +32,12 @@ function parseJson(bytes, what) {
   return value;
 }
 
-// The release's SBOM, as { components: [{ name, version, purl }], staticFiles }:
-// name is the npm name, scope included (CycloneDX keeps the scope in `group`),
-// and staticFiles is what the SBOM says of the app's static files. The size is
-// checked on the bytes, before anything is parsed.
+// The release's SBOM, as { components: [{ name, version, purl }], staticFiles,
+// fonts: [{ path, sha256 }] }: components are its packages, name the npm name,
+// scope included (CycloneDX keeps the scope in `group`); staticFiles is what
+// the SBOM says of the app's static files; fonts are the fonts among its
+// Typst files (file components, typst:<path>). The size is checked on the
+// bytes, before anything is parsed.
 function readSbom(record, bundle, have) {
   const ref = record.sbom;
   if (ref === undefined || ref === null || typeof ref.sha256 !== "string") throw new Error("no SBOM");
@@ -51,7 +53,10 @@ function readSbom(record, bundle, have) {
   if (sbom.components.length > MAX_SBOM_COMPONENTS) throw new Error(`the SBOM lists more than ${MAX_SBOM_COMPONENTS} components`);
   const props = Array.isArray(sbom.metadata?.properties) ? sbom.metadata.properties : [];
   return {
-    components: sbom.components.map((c) => ({ name: c?.group ? `${c.group}/${c.name}` : c?.name, version: c?.version, purl: c?.purl })),
+    components: sbom.components.filter((c) => c?.type !== "file")
+      .map((c) => ({ name: c?.group ? `${c.group}/${c.name}` : c?.name, version: c?.version, purl: c?.purl })),
+    fonts: sbom.components.filter((c) => c?.type === "file" && String(c?.["bom-ref"] ?? "").startsWith("typst:"))
+      .map((c) => ({ path: c.name, sha256: c.hashes?.find((h) => h?.alg === "SHA-256")?.content ?? null })),
     staticFiles: props.find((p) => p?.name === "legibleapps:static-files")?.value ?? "none",
   };
 }

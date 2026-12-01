@@ -451,7 +451,13 @@ profile the manifest names, then those words), so an app that declares
   compile error.
 - **Its fonts** are the profile's base set and the font files (`.ttf`,
   `.otf`, `.ttc`) among the app's Typst files, wherever they are in its
-  folder. Nothing the call gives is a font.
+  folder. Nothing the call gives is a font. A font goes into every PDF that
+  uses it, so the CLI's `build` refuses one without a licence file beside
+  it, in its own folder (named `LICENSE`, `LICENCE`, `COPYING` or `OFL`, in
+  any case, alone or with a suffix: `OFL-Inter.txt`), and one whose
+  licence forbids embedding it (OpenType's OS/2 `fsType`: restricted, or
+  bitmaps only). The bundle's SBOM lists each font, as a file component
+  `typst:<path>` with its SHA-256 and its licence file.
 - **The same call gives the same bytes,** on any runtime that claims the
   profile: a PDF depends on the app's bundle, the call's arguments and the
   profile, nothing else. It carries no time but what the document sets.
@@ -469,9 +475,9 @@ of these, which an app may match; the rest of the message is for people:
 |---|---|
 | `typst: compile failed` | The document has errors. Each follows on a line of its own: `<path>:<line>: <message>`, or `<message>` where Typst gives no place |
 | `typst: stopped at its CPU limit` | It ran past the profile's `cpuMs` |
-| `typst: stopped at its memory limit` | It held more than the profile's `memoryMb` |
+| `typst: stopped at its memory limit` | It held more than the profile's `memoryMb`. The PDF is made in that memory, so it bounds the PDF's size too |
 | `typst: busy` | It waited 30 seconds and didn't start |
-| `typst: too large` | The call's `files` and `inputs` came to more than 16 MiB, or the PDF to more than 64 MiB |
+| `typst: too large` | The call's `files` and `inputs` came to more than 16 MiB |
 | `typst: invalid call` | An argument isn't as above: `main` or `today` missing, `today` not a date, a name that isn't a path, an input that isn't a string |
 
 A render stopped at a limit stops nothing else: the app, its other

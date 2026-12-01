@@ -1,0 +1,31 @@
+{
+  "id": "typst-busy",
+  "title": "A render that hasn't started within 30 seconds is refused with typst: busy",
+  "requires": [
+    "typst/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-typst",
+      "id": "typst-busy",
+      "version": 1,
+      "says": "the rendering probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "typst-busy",
+      "as": "alice",
+      "path": "/busy?renders={param:renders}&cpuMs={param:cpuMs}",
+      "says": "behind more than 30 seconds of renders, one more is refused as busy, once it has waited 30 seconds",
+      "expect": {
+        "status": 422,
+        "bodyIncludes": "typst: busy",
+        "minSeconds": 29,
+        "maxSeconds": 45
+      }
+    }
+  ]
+}

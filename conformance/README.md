@@ -40,7 +40,7 @@ fails rather than being skipped.
 | `apps/clash-one`, `apps/clash-two` | Installed by `feed-ids-at-deploy`, never at start: their streams would share a feed stream id |
 | `apps/probe-app-scheduled`, `apps/probe-no-job` | Installed by `scheduled-is-a-job`, never at start: one has `App.scheduled()`, the other a schedule and no job, and a deploy refuses both |
 | `apps/probe-emits-approval`, `apps/probe-emits-trust`, `apps/probe-id-host` | Installed by `emit-reserved-types` and `reserved-app-ids`, never at start: one emits `app-approval/v2`, one `publisher-trust/v3`, the third has the id `host`, names the runtime keeps for itself, and a deploy refuses each |
-| `apps/probe-typst` | Never installed at start: a staff app that renders with `typst/1`, which each of its cases installs under an id of its own (a runtime that doesn't claim the profile refuses it, which `typst-unavailable` checks). Its Typst files (`typst/`) are a template and an image, and documents that fail on purpose: one that shows its `today` and `inputs` in its error, one that loops, one that holds more and more memory, and ones that read a package, a path outside its files and one above `/`. It answers with the PDF it got (whether it is one, its SHA-256 and the fonts it names) or the render's error as text, `422` |
+| `apps/probe-typst` | Never installed at start: a staff app that renders with `typst/1`, which each of its cases installs under an id of its own (a runtime that doesn't claim the profile refuses it, which `typst-unavailable` checks). Its Typst files (`typst/`) are a template, an image and a font of its own (Atkinson Hyperlegible, OFL, with its licence), and documents that fail on purpose: one that shows its `today` and `inputs` in its error, one that loops, one that holds more and more memory, and ones that read a package, a path outside its files and one above `/`. Its code carries a second font (Atkinson Hyperlegible Mono, OFL), which it gives in a call's files to show a call can't add one. It answers with the PDF it got (whether it is one, its SHA-256 and the fonts it names) or the render's error as text, `422` |
 | `apps/probe-release` | Never installed at start: the `releases/1` cases pack it as a signed release, each under an id of its own (and `releases-bound` tries to deploy it over one), and it answers with its id and version, so a case sees which release runs |
 | `run.test.mjs` | The runner |
 | `profiles.mjs` | Reads the profiles, their parameters and their cases from `spec/runtime-profiles.md`, for the runner and `test/contract.test.mjs` |
@@ -126,6 +126,12 @@ Steps run in order. Most are one request:
 | `bodyIncludes`, `bodyExcludes` | the body does, or doesn't, contain this text |
 | `minSeconds` | the answer took at least this long (for a call that has to wait) |
 | `maxSeconds` | the answer took at most this long (for a limit that must stop something in time) |
+
+A `minSeconds` or `maxSeconds` may instead be `{ "param", "times", "plus" }`:
+a parameter of a profile the case requires, times `times` (1 if absent),
+plus `plus` seconds (0), for a time that depends on what the runtime
+declared. `{ "param": "cpuMs", "times": 0.002, "plus": 1 }` is twice
+`cpuMs` in seconds, and one more.
 | `json` | the body is JSON, and each top-level key named has this value |
 | `jsonAbsent` | the body is JSON, and has none of these top-level keys |
 | `either` | a list of expects: any one of them holds, as a whole |

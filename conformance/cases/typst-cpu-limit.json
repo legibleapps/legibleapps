@@ -19,11 +19,15 @@
       "app": "typst-cpu-limit",
       "as": "alice",
       "path": "/render?main=/loop.typ",
-      "says": "a render that never ends is stopped at its CPU limit",
+      "says": "a render that never ends is stopped at its CPU limit: within twice cpuMs, and two seconds more",
       "expect": {
         "status": 422,
         "bodyIncludes": "typst: stopped at its CPU limit",
-        "maxSeconds": 45
+        "maxSeconds": {
+          "param": "cpuMs",
+          "times": 0.002,
+          "plus": 2
+        }
       }
     },
     {

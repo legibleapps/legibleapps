@@ -271,7 +271,9 @@ export function staticComponents(appDir, assetsDir, files) {
 }
 
 // staticFiles: "none" | "source-maps" | "lockfile" | "unaccounted".
-export function makeSbom({ app, components, staticFiles, tool }) {
+// fonts: [{ path, sha256, licence }], the fonts among an app's Typst files,
+// each a file component after the packages, named typst:<path>.
+export function makeSbom({ app, components, staticFiles, fonts = [], tool }) {
   const byRef = new Map(components.map((c) => [c.purl, c]));
   const sorted = [...byRef.values()].sort(byPurl).map((c) => ({
     ...c,
@@ -286,7 +288,20 @@ export function makeSbom({ app, components, staticFiles, tool }) {
       component: { type: "application", name: app.id, version: String(app.version), "bom-ref": "app" },
       properties: [{ name: "legibleapps:static-files", value: staticFiles }],
     },
-    components: sorted,
+    components: [...sorted, ...[...fonts].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map(fontComponent)],
+  };
+}
+
+function fontComponent(f) {
+  return {
+    type: "file",
+    "bom-ref": `typst:${f.path}`,
+    name: f.path,
+    hashes: [{ alg: "SHA-256", content: f.sha256 }],
+    properties: [
+      { name: "legibleapps:licence-file", value: f.licence },
+      { name: "legibleapps:typst-font", value: "true" },
+    ],
   };
 }
 

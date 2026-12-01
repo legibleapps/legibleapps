@@ -493,18 +493,20 @@ where it runs.
 | A render reads nothing but the app's Typst files and the call's: a package, a path outside them and a path with `..` above `/` are each a compile error, saying which | [typst-reads-nothing-else](../conformance/cases/typst-reads-nothing-else.json) |
 | A document's errors reject the render with `typst: compile failed`, then each error with its place | [typst-compile-errors](../conformance/cases/typst-compile-errors.json) |
 | The base fonts are there: a document set in each base family is set in it | [typst-base-fonts](../conformance/cases/typst-base-fonts.json) |
-| A font file among the app's Typst files is a font a document can use, and no other font is | *not yet a case* |
+| A font file among the app's Typst files is a font a document can use; a font in a call's files is not | [typst-app-fonts](../conformance/cases/typst-app-fonts.json) |
 | A render that runs past `cpuMs` is stopped promptly with `typst: stopped at its CPU limit`; the app, and its next render, go on | [typst-cpu-limit](../conformance/cases/typst-cpu-limit.json) |
 | A render that holds more than `memoryMb` is stopped with `typst: stopped at its memory limit`; the app, and its next render, go on | [typst-memory-limit](../conformance/cases/typst-memory-limit.json) |
 | With `renders` renders running, another waits for its turn, then renders | [typst-waits-its-turn](../conformance/cases/typst-waits-its-turn.json) |
-| A render that hasn't started within 30 seconds is refused with `typst: busy` | *not yet a case* |
-| The apps waiting take turns: one app's renders don't hold another's back by more than one render of each app ahead of it | *by review* |
+| A render that hasn't started within 30 seconds is refused with `typst: busy` | [typst-busy](../conformance/cases/typst-busy.json) |
+| The apps waiting take turns: one app's renders don't hold another's back by more than one render of each app ahead of it | [typst-turns](../conformance/cases/typst-turns.json) |
 | A call whose files and inputs come to more than 16 MiB is refused with `typst: too large` | [typst-too-large](../conformance/cases/typst-too-large.json) |
 | An app's Typst files are never served: a request for one's path reaches the app | [typst-files-not-served](../conformance/cases/typst-files-not-served.json) |
 | A render runs outside the app: no other app's memory or CPU limit is spent on it, and it can't reach the app's storage, the host's keys or another app's anything | *by review* |
 
-The cases need `cpuMs` of at least a second: `typst-waits-its-turn` keeps
-every render busy that long, and `typst-memory-limit` holds memory by
+The cases need `cpuMs` of at least a second and at most 15:
+`typst-waits-its-turn` keeps every render busy that long, `typst-turns`
+three rounds of renders in one case's 60 seconds, and `typst-memory-limit`
+holds memory by
 doubling an array, which reached 1 GiB in 0.7 s in the prototype below, so
 a `memoryMb` far larger than that may need more CPU to reach.
 

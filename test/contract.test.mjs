@@ -94,6 +94,16 @@ test("every case is well formed", () => {
     for (const [, param] of JSON.stringify(c.steps).matchAll(/\{param:([^}]*)\}/g)) {
       assert.ok(params.has(param), `${f}: {param:${param}} is no parameter of a profile it requires`);
     }
+    // A time bound may be { param, times, plus }: a number, or that.
+    for (const s of c.steps) {
+      for (const k of ["minSeconds", "maxSeconds"]) {
+        const b = s.expect?.[k];
+        if (b === undefined || typeof b === "number") continue;
+        assert.ok(b && typeof b === "object" && params.has(b.param), `${f}: ${k} names no parameter of a profile it requires`);
+        assert.ok(Object.keys(b).every((x) => ["param", "times", "plus"].includes(x)), `${f}: ${k} is { param, times, plus }`);
+        assert.ok(["times", "plus"].every((x) => b[x] === undefined || typeof b[x] === "number"), `${f}: ${k}'s times and plus are numbers`);
+      }
+    }
     for (const s of c.steps) {
       if (s.browser !== undefined) {
         assert.ok(typeof s.browser === "string" && s.browser.startsWith("/"), `${f}: a browser step opens a path`);
