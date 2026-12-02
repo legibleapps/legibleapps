@@ -964,7 +964,7 @@ These hold whatever an app's code does.
 | `utcOffset` takes a whole number of seconds from 0001-01-01T00:00:00Z to 9999-12-30T00:00:00Z, and refuses anything else with a `RangeError` | `legible-time.js` | [time-moments](../conformance/cases/time-moments.json) |
 | `tzdbVersion` names the database's release, or is `null` | `legible-time.js` | [time-tzdb-version](../conformance/cases/time-tzdb-version.json) |
 | A job imports `legible:time`, by name or as a namespace, and gets the answers a request does | `legible-app.js`: `onWorkers` | [time-in-a-job](../conformance/cases/time-in-a-job.json) |
-| An app has no `Intl` and no `Temporal`, and the `toLocale` methods throw | `apphost.js`, `job.js`: the wrappers | [no-intl](../conformance/cases/no-intl.json) |
+| An app has no `Intl` and no `Temporal`, and the `toLocale` methods throw | `legible-time.js`, which `legible-app.js`: `appModules` loads before the app's code | [no-intl](../conformance/cases/no-intl.json) |
 | An app that declares `typst` with a profile the runtime doesn't claim is refused at deploy, saying so, and never runs without its binding | `index.js`: `deployBundle` | [typst-unavailable](../conformance/cases/typst-unavailable.json) |
 | An app that declares `nativeApps` with a profile the runtime doesn't claim is refused at deploy, saying so | `manifest.js`: `validateManifest` | [native-apps-unavailable](../conformance/cases/native-apps-unavailable.json) |
 | An app calls out only with credentials its manifest names, and only once a signer has set them | `capabilities.js`: `Egress` | [egress-declared-credentials](../conformance/cases/egress-declared-credentials.json) |
@@ -1088,13 +1088,12 @@ What the runtime doesn't guarantee yet, said as plainly as what it does:
   header is now `same-origin`, which still sends no referrer to any other
   site. A runtime that sent `no-referrer` broke an app's forms, so no app
   relied on it.
+- **Nor does taking away what was never promised:** `Intl`, `Temporal` and
+  the `toLocale` methods were celld's, never the contract's (the Workers API
+  an app may use is a known gap, below), and an engine without them gave
+  other answers. § Time now says an app has none.
 - Each change comes with its cases, run against the code before the change
   to see them fail.
-
-- **Nor does taking away what was never promised:** `Intl` and the
-  `toLocale` methods were celld's, never the contract's (the Workers API an
-  app may use is a known gap, below), and an engine without `Intl` gave other
-  answers. § Time now says an app has none.
 
 **Version 2** made records Legible Records (§ Records): `emit` takes a type
 identifier and the type's own fields, the manifest's `records` name a
