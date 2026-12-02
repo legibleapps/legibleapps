@@ -34,6 +34,7 @@ fails rather than being skipped.
 | `cases/<id>.json` | One case per file, named for its id |
 | `apps/probe` | A staff app with no files and a daily job: it serves a page with a form, reports what reached it, tries what the runtime must refuse, hands out and keeps its own actor token, keeps records by key, accepts WebSockets, waits on another request or a timer, runs past its CPU limit, and exercises its storage (key-value, transactions, the SQL cursor, refused SQL, `blockConcurrencyWhile` waiting on a call to the runtime) |
 | `apps/probe-files` | A staff app with static files, for the policies an app with files gets; it also tries to sign with a token it's given |
+| `apps/probe-icon` | Never installed at start: the icon cases install it, each under an id of its own with an `icon` of its own (it has none). Its files are a page, `icon.svg` and `icon.png` (each 32×32, the SVG holding the text `probe-icon-svg`), and `big.svg`, over 64 KiB, holding `probe-big-svg`. It answers its fallback page |
 | `apps/probe-egress` | A staff app that declares one credential and streams of two types of its own, with their schemas: `observations` and `copies`, which several cases share, and one stream for each case that needs its own (`results`, `pages`, `written`, `w-refused`, `w-later` and the rest). It publishes through `replace` and through writers |
 | `apps/probe-job` | A staff app with a daily scheduled job (its module's default export): the job keeps what it was given in `STATE` and can run code without awaiting for a while; `App` reads that back, counts in memory, and exercises `STATE` |
 | `apps/probe-memory` | A staff app with a daily job and one stream, for `memory-limit/1` and `streams-bounded/1`: it holds as much memory as a case asks, as JavaScript objects or `ArrayBuffer`s, in a request, a transaction or its job; and its job publishes a set of almost 16 MiB through a writer while holding all but `headroomMb` of its limit |
@@ -175,7 +176,7 @@ would, rather than answering a request:
 |---|---|---|
 | `runSchedule` | `app` | Runs the app's job now, as its schedule would |
 | `setCredential` | `credential`: `{ name, host, auth, allow, rate, apps }` (below) | A signer sets an egress credential with these rules. Its secret is the runner's, and the runner's mock vendor checks it |
-| `install` | `appDir`, `id`, `version`, `nativeEnroll`, `expect: { installed, messageIncludes }` | Deploys `apps/<appDir>`, as a signer's real deploy would, and checks whether it was refused and why. `nativeEnroll` replaces its manifest's `nativeApps.enroll` |
+| `install` | `appDir`, `id`, `version`, `nativeEnroll`, `icon`, `expect: { installed, messageIncludes }` | Deploys `apps/<appDir>`, as a signer's real deploy would, and checks whether it was refused and why. `nativeEnroll` replaces its manifest's `nativeApps.enroll`, and `icon` its manifest's `icon` |
 | `enableNativeApps`, `disableNativeApps` | `app` | A signer turns native apps on, or off, for the app (`native-apps/1`) |
 | `enrollmentToken` | `app`, `label`, `saveAs` | A signer creates an enrollment token for the app, with the label; the runner saves it under `saveAs` |
 | `revokeEnrollmentToken` | `app`, `token` | A signer revokes the token (placeholders filled) |

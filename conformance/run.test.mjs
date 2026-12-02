@@ -161,9 +161,10 @@ async function bundleOf(appDir) {
 
 // A copy of apps/<appDir> with its manifest's id and version set to these
 // (each kept when absent), for a case that needs an app of its own; and with
-// nativeEnroll, its nativeApps.enroll replaced.
+// nativeEnroll, its nativeApps.enroll replaced; and with icon, its manifest's
+// icon replaced.
 let copies = 0;
-function appCopy(appDir, { id, version, nativeEnroll } = {}) {
+function appCopy(appDir, { id, version, nativeEnroll, icon } = {}) {
   const dir = join(buildDir, "copies", String(++copies), appDir);
   cpSync(resolve(HERE, "apps", appDir), dir, { recursive: true });
   const file = join(dir, "legible-app.json");
@@ -171,6 +172,7 @@ function appCopy(appDir, { id, version, nativeEnroll } = {}) {
   if (id !== undefined) manifest.id = id;
   if (version !== undefined) manifest.version = version;
   if (nativeEnroll !== undefined) manifest.nativeApps.enroll = nativeEnroll;
+  if (icon !== undefined) manifest.icon = icon;
   writeFileSync(file, JSON.stringify(manifest, null, 2));
   return { dir, manifest };
 }
@@ -402,7 +404,7 @@ const ACTIONS = {
     method: "install",
     run: async (s, at) => {
       // id, version: the app installed under its own id, or at a version of its own.
-      const own = s.id === undefined && s.version === undefined && s.nativeEnroll === undefined;
+      const own = s.id === undefined && s.version === undefined && s.nativeEnroll === undefined && s.icon === undefined;
       const dir = own ? resolve(HERE, "apps", s.appDir) : appCopy(s.appDir, s).dir;
       const r = await runtime.install(dir, await bundleOf(dir));
       const e = s.expect ?? {};

@@ -1,0 +1,18 @@
+{
+  "id": "favicon-generated",
+  "title": "An app with no icon of its own has a favicon: the host's image",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/favicon.ico",
+      "says": "/favicon.ico answers with an image, though the app has no icon",
+      "expect": {
+        "status": 200,
+        "headerStartsWith": {
+          "content-type": "image/"
+        }
+      }
+    }
+  ]
+}

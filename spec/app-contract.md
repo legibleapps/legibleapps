@@ -93,7 +93,10 @@ runtime answers two paths there itself: `/_legible/session`, which finishes
 signing a person in, and `/auth/logout`, a `GET` that ends the person's
 session at this app and then at the host (their sessions at other apps
 last until they expire), and, for an app that declares `nativeApps`, the
-paths under `/_legible/native/` that enroll native apps (§ Native apps).
+paths under `/_legible/native/` that enroll native apps (§ Native apps),
+and `/favicon.ico`, a `GET` or `HEAD` that answers with the app's own
+`favicon.ico` from its files if it has one, else its `icon` (a file with its
+type, an emoji as an SVG holding it), else an image of the host's choosing.
 Everything else is the app's. Every request that reaches it is from a
 person signed in at that app, at the app's audience tier or above, or from
 a native app enrolled with it (§ Native apps).
@@ -812,6 +815,7 @@ empty: `egress: []` declares the binding, with no credentials.
 | `limits.cpuMs` | no | CPU time per request, in milliseconds (time spent running the app's code, not waiting): a whole number from 1; 1,000 by default; more than 5,000 is taken as 5,000 |
 | `records.emit` | no | `[{ type, version, tier, schema? }]`: the types it may emit, each once, at one version, and the lowest tier that may cause each. `type` a type identifier; `schema` the path `schemas/<type>/v<version>.json` for a type that isn't `tech.monorail.*`, and absent for one that is (§ Records). Not `org.legibleapps.app-approval` or `org.legibleapps.publisher-trust`, at any version: a signer's approval of a release, and a signer's trust in a catalog's publisher, are the host's records (§ Records) |
 | `records.read` | no | `[{ type, version, schema? }]`: the types it may read, each at one version, with `schema` as in `records.emit` |
+| `icon` | no | One of: a path to a file in the app's `files`, an `.svg` or a `.png`, at most 64 KiB, square; or a single emoji (one RGI emoji, `/^\p{RGI_Emoji}$/v`), which the host draws. Shown as an image only: on the host's pages that list apps and as the favicon on the app's hostname. A value that is neither, a file that is missing, of another type or too big, is ignored, and the app gets the host's generated tile |
 | `assets` | no | `{ dir, build?, fallback? }`: its static files (§ Static files) |
 | `egress` | no | `[{ credential }]`: at most 10 credential names, `^[a-z0-9][a-z0-9-]{0,39}$`, it may call out with (§ Calling out) |
 | `streams` | no | `[{ name, type, version, schema? }]`: the streams it publishes. `name` as an `id`; `type` a type identifier; `schema` the path `schemas/<type>/v<version>.json` for a type that isn't `tech.monorail.*`, and absent for one that is (§ Streams) |
@@ -977,6 +981,7 @@ These hold whatever an app's code does.
 | A session at one app, or at the host, is not a session at another app | `auth.js`: a cookie per hostname | [session-per-app](../conformance/cases/session-per-app.json) |
 | Everything under an app's hostname is the app's but `/_legible/session` and `/auth/logout`: the host's API and its sign-in pages aren't there | `index.js`: routing by hostname | [app-owns-its-hostname](../conformance/cases/app-owns-its-hostname.json) |
 | A hostname whose label is no installed app's gets `404` | `index.js`: routing by hostname | [unknown-app-label](../conformance/cases/unknown-app-label.json) |
+| `/favicon.ico` on an app's hostname is the app's icon: its own `favicon.ico`, else its `icon`, else the host's image; an icon that can't be used is ignored, never refused | `index.js`: routing by hostname | [favicon-generated](../conformance/cases/favicon-generated.json), [favicon-icon](../conformance/cases/favicon-icon.json), [favicon-emoji](../conformance/cases/favicon-emoji.json), [favicon-own-file](../conformance/cases/favicon-own-file.json), [icon-emoji-only-one](../conformance/cases/icon-emoji-only-one.json), [icon-ignored-when-bad](../conformance/cases/icon-ignored-when-bad.json) |
 
 Some of these the reference runtime also checks more broadly, in its own
 tests.
@@ -1039,6 +1044,8 @@ version and a schema, the runtime writes the platform fields, stamped fields
 and signature, and `get` and `list` return `{ record, key, seq }`. A release
 for version 1 is refused. The host's own records moved with them, to
 `org.legibleapps.app-approval` and `org.legibleapps.publisher-trust`.
+
+`icon` and `/favicon.ico` were added without a new version.
 
 Coming next, each in the change that builds it: the host's feed, and
 declared link destinations (`links`).

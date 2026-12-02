@@ -1,0 +1,53 @@
+{
+  "id": "icon-ignored-when-bad",
+  "title": "An icon that is missing or too big is ignored, and the app still installs",
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-icon",
+      "id": "icon-ignored-missing",
+      "version": 1,
+      "icon": "missing.svg",
+      "says": "an icon that is not in files",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "icon-ignored-missing",
+      "as": "alice",
+      "path": "/favicon.ico",
+      "says": "the host's image",
+      "expect": {
+        "status": 200,
+        "headerStartsWith": {
+          "content-type": "image/"
+        }
+      }
+    },
+    {
+      "action": "install",
+      "appDir": "probe-icon",
+      "id": "icon-ignored-big",
+      "version": 1,
+      "icon": "big.svg",
+      "says": "an icon over 64 KiB",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "icon-ignored-big",
+      "as": "alice",
+      "path": "/favicon.ico",
+      "says": "the host's image, not the file",
+      "expect": {
+        "status": 200,
+        "headerStartsWith": {
+          "content-type": "image/"
+        },
+        "bodyExcludes": "probe-big-svg"
+      }
+    }
+  ]
+}
