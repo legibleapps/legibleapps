@@ -1,0 +1,36 @@
+{
+  "id": "probe-native",
+  "title": "Conformance: native apps",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "limits": {
+    "cpuMs": 1000
+  },
+  "records": {
+    "emit": [
+      {
+        "type": "probe-note/v1",
+        "tier": "staff"
+      }
+    ],
+    "read": []
+  },
+  "assets": {
+    "dir": "web"
+  },
+  "nativeApps": {
+    "profile": "native-apps/1",
+    "paths": [
+      "GET /whoami",
+      "POST /report",
+      "GET /items/{id}",
+      "POST /emit",
+      "GET /hello.txt"
+    ],
+    "enroll": [
+      "person",
+      "token"
+    ]
+  }
+}

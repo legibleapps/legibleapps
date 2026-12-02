@@ -1,0 +1,94 @@
+{
+  "id": "native-apps-enroll-ways",
+  "title": "An app's enroll decides how its native apps may enroll",
+  "requires": [
+    "native-apps/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-ways-token",
+      "version": 1,
+      "says": "an app native apps enroll with by token only",
+      "expect": {
+        "installed": true
+      },
+      "nativeEnroll": [
+        "token"
+      ]
+    },
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-ways-person",
+      "version": 1,
+      "says": "an app native apps enroll with by a person only",
+      "expect": {
+        "installed": true
+      },
+      "nativeEnroll": [
+        "person"
+      ]
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-ways-token",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-ways-person",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "action": "enrollmentToken",
+      "app": "na-ways-token",
+      "label": "conformance",
+      "saveAs": "tok",
+      "says": "a signer creates an enrollment token for na-ways-token"
+    },
+    {
+      "app": "na-ways-token",
+      "path": "/_legible/native/enroll?state=state-0123456789ab&challenge={challenge:kai}&port=48123&label=Kai",
+      "says": "without person, no enrollment page",
+      "expect": {
+        "status": 404
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-ways-token",
+      "enroll": {
+        "key": "kai",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "with token, a token enrolls",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "na-ways-person",
+      "path": "/_legible/native/enroll?state=state-0123456789ab&challenge={challenge:lee}&port=48123&label=Lee",
+      "says": "with person, the page is there",
+      "expect": {
+        "status": 200
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-ways-person",
+      "enroll": {
+        "key": "lee",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "without token, no token is taken",
+      "expect": {
+        "status": 404
+      }
+    }
+  ]
+}

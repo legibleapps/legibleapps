@@ -14,9 +14,10 @@ all of it. A profile is a promise to whoever runs the host, or to the
 people whose work is on it: that one app can't take the others down, that
 what happened is logged, that a write survives a crash. An app never codes
 against a profile, and a runtime that doesn't claim one still runs every
-app, with one exception: [`typst/1`](#typst1) gives an app a binding,
-`TYPST` (app contract § Rendering), and an app that names it is refused
-where it isn't claimed.
+app, with two exceptions: [`typst/1`](#typst1) gives an app a binding,
+`TYPST` (app contract § Rendering), and [`native-apps/1`](#native-apps1)
+gives it `NATIVE_APPS` and callers that aren't people (§ Native apps). An
+app that names either is refused where it isn't claimed.
 
 Each guarantee here names the [conformance](../conformance/README.md) cases
 that check it, as the app contract's do, and `test/contract.test.mjs`
@@ -452,6 +453,129 @@ show it was there; detecting it needs a record kept elsewhere (the latest
 position, held by the operator or a second store) or objects that can't be
 deleted. Authentication of a whole object, against one cut short at a chunk
 boundary or put under another name, isn't required either.
+
+## native-apps/1
+
+Native apps: programs on people's computers that call an app with nobody
+signed in, enrolled and authenticated by the runtime, never by the app (app
+contract § Native apps). A promise to whoever runs the host that no request
+reaches an app's code without the runtime having said who sent it, and that
+nothing new is reachable until a signer turns it on for an app. And a
+promise to whoever writes a native app that it enrolls and signs the same
+way with every runtime that claims this.
+
+Everything a native app sends goes to the app's own hostname, under
+`/_legible/native/` or to one of the app's declared paths.
+`cli/lib/native.js` implements the signatures, proofs and tokens below, and
+`test/native.test.mjs` has vectors for another implementation.
+
+It needs the adapter's `install`, `enableNativeApps`, `disableNativeApps`,
+`enrollmentToken`, `revokeEnrollmentToken` and `revokeNativeApp`
+(conformance/README.md, § An adapter): what a signer of the host does, in
+whatever way the runtime has them do it.
+
+### Parameters
+
+None.
+
+### Turning it on
+
+A signer of the host turns native apps on for one app that declares
+`nativeApps`, and may turn them off again. While they are off, which they
+are until first turned on:
+
+- every path under `/_legible/native/` on the app's hostname gets `404`;
+- a signed request to the app gets `403`, with a body that includes
+  `native apps are off`; the native apps enrolled before stay enrolled, and
+  are let in again once a signer turns them back on.
+
+A signer creates enrollment tokens for an app, each with a label, and
+revokes them. How is the runtime's own; the token's form isn't.
+
+### Keys and enrollment tokens
+
+- **A native app's key** is ECDSA P-256. It sends the public half as a JWK
+  with exactly `kty` (`EC`), `crv` (`P-256`), `x` and `y`. A key may be
+  enrolled with one app once: the same key again is refused (`409`), so a
+  program makes a key for each enrollment.
+- **An enrollment token** is `lan1_<secret>@<app's hostname>`: the secret
+  32 random bytes in base64url (43 characters). A native app learns from
+  the token alone where to enroll. A token enrolls only with the app it was
+  made for, as many native apps as it is used for, until it is revoked;
+  revoking it doesn't touch the native apps it enrolled.
+- **A proof** is the key's signature (ECDSA P-256 with SHA-256, `r || s`,
+  64 bytes, base64url) over `legible-native-enroll/v1\n` followed by the
+  code or the token it enrolls with: proof that whoever sends the public
+  key holds the private one.
+
+### The surface
+
+On the app's hostname. A request to any of these with an `Origin` header is
+refused with `403`, except the two a person's browser makes. Statuses, the
+JSON fields named here, the form's action, the redirect's form and the
+words a guarantee quotes are fixed; the pages' markup and the other words
+of a refusal are the runtime's own.
+
+| Request | Answer |
+|---|---|
+| `GET /_legible/native/enroll?state=&challenge=&port=&label=` (or `paste=1` in place of `port`) | For a person signed in at the app (a `GET` from nobody is redirected to sign in, as any is), at its audience tier or above: a page asking them to confirm that they want the native app called `label` enrolled with this app as themselves, with a form whose `action` is `/_legible/native/enroll`. `state` is 16 to 64 characters of `A-Za-z0-9_-`; `challenge` the PKCE `S256` challenge (RFC 7636) of a verifier only the native app knows, 43 characters; `port` a port from 1024, where the native app listens on `127.0.0.1`; `label` at most 100 characters. Any of them wrong: `400` |
+| `POST /_legible/native/enroll` | The form, URL-encoded, from the app's own origin (another origin: `403`): a `302` to `http://127.0.0.1:<port>/callback?state=<state>&code=<code>`, or with `paste=1`, a page showing the code for the person to paste. The code works once, within 60 seconds, and only with its verifier |
+| `POST /_legible/native/code`, JSON `{ code, verifier, publicKey, proof }` | `201` and `{ id }`: the native app is enrolled, `via` `person`, as the person who confirmed, with the label they were shown. A code spent, expired or not this app's, or a verifier that isn't the challenge's: `400`. A bad proof or key: `400` |
+| `POST /_legible/native/token`, JSON `{ token, publicKey, label, proof }` | `201` and `{ id }`: the native app is enrolled, `via` `token`, with the token's label and the one it gave (at most 100 characters). A token unknown, revoked or another app's: `401`. A bad proof or key: `400` |
+| `DELETE /_legible/native/self`, signed | `204`: the native app that signed it is revoked. A program that is uninstalled, or leaves, sends it |
+
+An `id` is `na_` and then at least 16 characters of `A-Za-z0-9_-`.
+
+### Signed requests
+
+Every request after enrollment is signed with HTTP Message Signatures
+(RFC 9421), in exactly this form:
+
+```
+Signature-Input: sig=("@method" "@authority" "@path" "@query" "content-digest");created=<seconds>;nonce="<16 to 64 of A-Za-z0-9_->";keyid="<id>";alg="ecdsa-p256-sha256"
+Signature: sig=:<base64 of r || s>:
+Content-Digest: sha-256=:<base64 of the body's SHA-256>:
+```
+
+`"content-digest"` is covered, and `Content-Digest` sent, when the request
+has a body, and neither when it doesn't. The runtime refuses a request that
+signs anything else, or in another form. It then checks, in this order:
+
+1. **It came from no browser.** A request with an `Origin` header, or with a
+   cookie, and a signature: `403`.
+2. **Native apps are on for the app:** else `403`, as above.
+3. **The native app is known**, enrolled with this app: else `401`, and a
+   native app that gets it enrolls again.
+4. **The signature holds:** it verifies with the key enrolled for `keyid`;
+   `@authority` is the app's hostname as the runtime was reached;
+   `Content-Digest` is the body's; `created` is within 300 seconds of the
+   runtime's clock; and the nonce hasn't been seen from this native app in
+   that time. Else `401`.
+5. **It isn't revoked:** else `403`, with a body that includes `revoked`,
+   and it stays out.
+6. **The path is declared** in `nativeApps.paths`: else `404`, without
+   waking the app.
+
+Then the request reaches the app, as the app contract's § Native apps says.
+A runtime may limit how often a native app, or an enrollment token, is
+used; over the limit is `429`.
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| Native apps are off for an app until a signer turns them on: no enrollment route answers and no signed request reaches it. Turned off, the native apps enrolled stay enrolled and are refused; turned on again, they are let back in | [native-apps-off-until-enabled](../conformance/cases/native-apps-off-until-enabled.json) |
+| An enrollment token a signer made for the app enrolls a key with a proof, at once, as `via` `token` with its label. A token revoked or made for another app is refused, and so is an enrollment without a good proof, or of a key already enrolled; revoking a token leaves the native apps it enrolled | [native-apps-enroll-token](../conformance/cases/native-apps-enroll-token.json) |
+| A person signed in at the app enrolls a native app by confirming it, only from the app's own pages: the code works once, only with its verifier and a proof, and the native app is enrolled as that person | [native-apps-enroll-person](../conformance/cases/native-apps-enroll-person.json) |
+| An app's `enroll` decides the ways: one without `person` answers no enrollment page, and one without `token` takes no token | [native-apps-enroll-ways](../conformance/cases/native-apps-enroll-ways.json) |
+| A request is let in only with a signature in the profile's form that verifies with the native app's key, for this app's hostname, over its body, made within 300 seconds, and never seen before; an unknown key gets `401` | [native-apps-signatures](../conformance/cases/native-apps-signatures.json) |
+| A signed request from a browser, with an `Origin` or a cookie, is refused | [native-apps-signatures](../conformance/cases/native-apps-signatures.json) |
+| A native app reaches only the paths the app declares, never its static files; any other path is refused without waking the app | [native-apps-declared-paths](../conformance/cases/native-apps-declared-paths.json) |
+| The app learns who sent a request from the runtime alone: a native app's request carries `legible-native-app` and no `legible-user` or `legible-actor`, a person's never carries `legible-native-app`, and neither's own `legible-*`, `Signature` or `Authorization` headers reach the app | [native-apps-identity](../conformance/cases/native-apps-identity.json) |
+| A native app can't sign a record | [native-apps-identity](../conformance/cases/native-apps-identity.json) |
+| A native app enrolled with one app is unknown to every other | [native-apps-one-app](../conformance/cases/native-apps-one-app.json) |
+| A native app revoked by a signer, by its app (`NATIVE_APPS.revoke`) or by itself (`DELETE /_legible/native/self`) is refused from its next request | [native-apps-revoked](../conformance/cases/native-apps-revoked.json) |
+| `NATIVE_APPS` lists this app's native apps, and only its, with how each enrolled and when it last called | [native-apps-binding](../conformance/cases/native-apps-binding.json) |
 
 ## typst/1
 

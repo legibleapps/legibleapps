@@ -73,8 +73,9 @@ An app is a bundle: one ES module, its manifest, and optionally static files.
 - **`this.env`** holds `RECORDS` (§ Records), `STATE` (§ State) and `APP`,
   `{ id, version }`; `EGRESS` only if the manifest declares `egress`
   (§ Calling out), `STREAMS` only if it declares `streams` (§ Streams),
-  `TYPST` only if it declares `typst` (§ Rendering), and `SCHEDULE` only if
-  it has a `schedule` (§ Schedules). Nothing else.
+  `TYPST` only if it declares `typst` (§ Rendering), `NATIVE_APPS` only if it
+  declares `nativeApps` (§ Native apps), and `SCHEDULE` only if it has a
+  `schedule` (§ Schedules). Nothing else.
 - **A scheduled run is a job:** the module's default export, an object with
   `scheduled({ scheduledAt, lastSuccessAt }, env)`, called on the manifest's
   `schedule` apart from `App` (§ Schedules). `App` has no `scheduled()`: a
@@ -91,9 +92,11 @@ An app is at the root of its own hostname, `<id>.<host's hostname>`. The
 runtime answers two paths there itself: `/_legible/session`, which finishes
 signing a person in, and `/auth/logout`, a `GET` that ends the person's
 session at this app and then at the host (their sessions at other apps
-last until they expire). Everything else is the app's. Every request that
-reaches it is from a person signed in at that app, at the app's audience
-tier or above.
+last until they expire), and, for an app that declares `nativeApps`, the
+paths under `/_legible/native/` that enroll native apps (§ Native apps).
+Everything else is the app's. Every request that reaches it is from a
+person signed in at that app, at the app's audience tier or above, or from
+a native app enrolled with it (§ Native apps).
 
 **Hostnames.** `<label>.<host's hostname>` is the app with that id, compared
 as URLs compare hosts (without case); a label that is no installed app's
@@ -108,7 +111,9 @@ session lasts a minute, and a session at an app lasts at most twelve hours,
 and never longer than the person's session at the host. `/auth/logout`
 answers with a redirect to the host's own sign-out.
 
-**Who reaches an app,** checked in this order:
+**Who reaches an app,** checked in this order, for a request that carries
+no `Signature-Input` or `Signature` header. One that carries either is a
+native app's, and is checked as § Native apps says, never as a person's:
 
 1. **A request other than `GET` or `HEAD`, or a WebSocket handshake, whose
    `Origin` is another origin (`null` included):** `403`. With no `Origin`
@@ -129,8 +134,11 @@ Its headers:
 | `legible-app` | The app's id |
 | `legible-base` | `""`: the app is at its hostname's root |
 
+A native app's request has `legible-native-app` in place of `legible-user`,
+and never `legible-actor` (§ Native apps).
+
 Every other header the browser sent is passed on, except `Cookie`,
-`Authorization` and any `legible-*` header. A request other than `GET` or
+`Authorization`, `Signature`, `Signature-Input` and any `legible-*` header. A request other than `GET` or
 `HEAD` carries its body.
 
 **Every response on an app's hostname** carries the app's
@@ -498,6 +506,72 @@ of these, which an app may match; the rest of the message is for people:
 A render stopped at a limit stops nothing else: the app, its other
 renders and other apps go on.
 
+## Native apps
+
+A **native app** is a program on a person's computer that calls the app
+with nobody signed in, such as an agent that reports the computer's state
+every hour. To the runtime it is one enrollment: a key pair the program
+made, registered with one app. The same program enrolled with two apps, or
+run by two accounts on one computer, is two native apps. The runtime
+enrolls each, holds its public key, checks every request it signs, and
+tells the app which native app sent it, as it tells the app which person.
+
+It is a binding a runtime may not offer, as rendering is: the manifest's
+`nativeApps` names the runtime profile it was written for,
+[`native-apps/1`](runtime-profiles.md#native-apps1), which says how a
+native app enrolls and signs. A runtime that doesn't claim it refuses the
+deploy, with a message that includes `native-apps/1 is not available here`.
+
+```jsonc
+"nativeApps": {
+  "profile": "native-apps/1",
+  "paths": ["PUT /v1/report", "GET /v1/status"],
+  "enroll": ["person", "token"]
+}
+```
+
+- **`paths`:** the requests a native app may make, each `METHOD /path`
+  (`GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE`), from 1 to 50, none
+  under `/_legible/`. A path is exact, except a segment that is a
+  `{param}`, which matches any one segment of letters, digits, `.`, `_`,
+  `~` and `-`. Any
+  other request a native app signs is refused by the runtime without
+  waking the app, and a native app is never served the app's static files.
+- **`enroll`:** the ways a native app may enroll, one or both: `person`, a
+  person at the app's audience tier or above confirming it in their
+  browser, and `token`, an enrollment token one of the host's signers
+  created for the app (for a device manager, which installs with nobody
+  signed in).
+- **Off until a signer turns it on.** Declaring `nativeApps` asks for the
+  binding; a signer of the host turns it on for the app. Until then the
+  app runs as it would without native apps, and `NATIVE_APPS` lists none.
+
+**What the app gets.** A request from a native app reaches the app only for
+a declared path, once the runtime has checked its signature, and carries:
+
+| Header | Holds |
+|---|---|
+| `legible-native-app` | JSON: `id`; `label`, what the native app called itself when it enrolled (claimed, not proven); `enrolledAt`; `via`, `person` or `token`; and `person` (`sub`, `iss`, `name`, `email`) for one a person enrolled, or `tokenLabel` for one a token enrolled |
+| `legible-app`, `legible-base` | As for a person |
+
+No `legible-user`, and no `legible-actor`: a native app signs no record and
+removes none, as anyone. What it sends is evidence for the app to keep and
+publish (§ Streams), and what it says about its computer is what it says.
+Its answers carry the app's policies (§ Guarantees), and lose any
+`Set-Cookie`, as every answer does.
+
+`this.env.NATIVE_APPS`, for an app that declares `nativeApps`:
+
+- **`list()`** resolves to the native apps enrolled with this app, each
+  `{ id, label, via, person, tokenLabel, enrolledAt, lastRequestAt,
+  revokedAt }`, `person` and `tokenLabel` `null` where they don't apply,
+  times as ISO 8601 text, `lastRequestAt` and `revokedAt` `null` until
+  then. No other app's.
+- **`get(id)`** resolves to one of them, or `null`.
+- **`revoke(id)`** revokes one of this app's native apps: from its next
+  request it is refused. Resolves to `true` if this call revoked it, `false`
+  if it was already revoked; rejects for an id that isn't this app's.
+
 ## Streams
 
 `this.env.STREAMS`, for an app whose manifest declares `streams`: whole
@@ -699,6 +773,7 @@ empty: `egress: []` declares the binding, with no credentials.
 | `egress` | no | `[{ credential }]`: at most 10 credential names, `^[a-z0-9][a-z0-9-]{0,39}$`, it may call out with (§ Calling out) |
 | `streams` | no | `[{ name, type, version, schema? }]`: the streams it publishes. `name` as an `id`; `type` a type identifier; `schema` the path `schemas/<type>/v<version>.json` for a type that isn't `tech.monorail.*`, and absent for one that is (§ Streams) |
 | `typst` | no | `{ profile, dir }`: it renders PDFs (§ Rendering). `profile` the runtime profile it was written for, `typst/1`; `dir` the folder of its Typst files (templates, images, data, fonts), built into the bundle and never served |
+| `nativeApps` | no | `{ profile, paths, enroll }`: native apps may call it (§ Native apps). `profile` the runtime profile it was written for, `native-apps/1`; `paths` 1 to 50 `METHOD /path`; `enroll` one or both of `person` and `token` |
 | `schedule` | no | `{ every }`: `15m`, `1h`, `6h` or `1d` (§ Schedules) |
 | `limits.scheduledCpuMs` | no | CPU for a scheduled run, 1 to 30,000 ms; 30,000 by default |
 
@@ -709,8 +784,9 @@ refused, saying why: the `id` `host` with a message that includes
 `publisher-trust/v<n>`, at any version, with one that includes
 `publisher-trust records are the host's`. Those words are
 fixed; the rest of the message is the runtime's own. So are those of a
-deploy that declares `typst` with a profile the runtime doesn't claim
-(§ Rendering): `<profile> is not available here`.
+deploy that declares `typst` or `nativeApps` with a profile the runtime
+doesn't claim (§ Rendering, § Native apps): `<profile> is not available
+here`.
 
 ## Static files
 
@@ -789,6 +865,7 @@ These hold whatever an app's code does.
 | An app has no network of its own: no `fetch` reaches anywhere, the runtime's own address included, whether it declares `egress` or not | `apphost.js`: `globalOutbound: null` | [no-network](../conformance/cases/no-network.json) |
 | An app has `EGRESS`, `STREAMS` and `SCHEDULE` only if its manifest declares egress, streams and a schedule | `apphost.js` | [bindings-only-when-declared](../conformance/cases/bindings-only-when-declared.json) |
 | An app that declares `typst` with a profile the runtime doesn't claim is refused at deploy, saying so, and never runs without its binding | `index.js`: `deployBundle` | [typst-unavailable](../conformance/cases/typst-unavailable.json) |
+| An app that declares `nativeApps` with a profile the runtime doesn't claim is refused at deploy, saying so | not yet: the reference runtime doesn't read `nativeApps` | [native-apps-unavailable](../conformance/cases/native-apps-unavailable.json) |
 | An app calls out only with credentials its manifest names, and only once a signer has set them | `capabilities.js`: `Egress` | [egress-declared-credentials](../conformance/cases/egress-declared-credentials.json) |
 | A call out reaches only the host, methods and paths a signer sealed with the credential, within its rate, and only for the apps it names; the app never sees the credential | `egress/server.mjs`, the egress proxy | [egress-rules](../conformance/cases/egress-rules.json) |
 | A call over its credential's rate waits for its turn, up to 30 seconds, before it is refused | `egress/rate.mjs` | [egress-rate-waits](../conformance/cases/egress-rate-waits.json) |
