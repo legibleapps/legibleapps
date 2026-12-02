@@ -1,0 +1,102 @@
+{
+  "id": "time-moments",
+  "title": "utcOffset takes a whole number of seconds from 0001-01-01T00:00:00Z to 9999-12-30T00:00:00Z, and refuses anything else with a RangeError",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2FNew_York&at=-62135596800",
+      "says": "the first moment it must take, in local mean time: -17762, not rounded to the minute",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -17762
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=UTC&at=253402128000",
+      "says": "the last moment it must take",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": 0
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=UTC&at=-62135596801",
+      "says": "a second before the first is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=UTC&at=253402128001",
+      "says": "a second after the last is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=UTC&at=1796094000000",
+      "says": "milliseconds, as Date.now() gives, are refused, not read as seconds",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=UTC&at=1.5",
+      "says": "a fraction of a second is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=UTC&at=abc",
+      "says": "NaN is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=UTC",
+      "says": "no moment is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    }
+  ]
+}

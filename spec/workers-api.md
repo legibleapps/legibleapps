@@ -54,8 +54,9 @@ run time.
 
 Notable for a runtime: no app uses `crypto.getRandomValues`,
 `crypto.randomUUID`, `TextDecoder`, `atob`/`btoa`, `ReadableStream` or other
-streams directly, `setTimeout`, `AbortSignal`, `structuredClone`, `Intl`, the
-Cache API, `HTMLRewriter`, or `navigator`.
+streams directly, `setTimeout`, `AbortSignal`, `structuredClone`, the
+Cache API, `HTMLRewriter`, or `navigator`. An app has no `Intl` and no `Temporal` at all
+([app contract](app-contract.md), § Time).
 
 ## What would make this the contract
 

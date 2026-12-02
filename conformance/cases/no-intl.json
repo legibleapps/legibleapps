@@ -1,0 +1,20 @@
+{
+  "id": "no-intl",
+  "title": "An app has no Intl and no Temporal, and the toLocale methods refuse, saying dates go through legible:time",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/intl",
+      "says": "Intl and Temporal are undefined and toLocaleDateString throws",
+      "expect": {
+        "status": 200,
+        "json": {
+          "intl": "undefined",
+          "temporal": "undefined",
+          "toLocale": "an app has no Intl: dates go through legible:time"
+        }
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 // what the runtime has to answer. It uses only the app contract
 // (docs/app-contract.md), so it runs on any runtime that implements it.
 import { LegibleApp } from "legible:app";
+import { utcOffset, tzdbVersion } from "legible:time";
 
 const text = (body, status = 200, headers = {}) => new Response(body, { status, headers });
 // What a storage probe found: { ok, value } or { ok: false } with the error.
@@ -54,6 +55,26 @@ export class App extends LegibleApp {
           authorization: h.has("authorization"),
           planted: h.get("legible-planted"),
         });
+
+      // legible:time: one call, its offset or the error it threw. A missing
+      // parameter is passed as undefined, and at as Number(at).
+      case "/time/offset": {
+        const zone = url.searchParams.get("zone") ?? undefined;
+        const at = url.searchParams.has("at") ? Number(url.searchParams.get("at")) : undefined;
+        try {
+          return Response.json({ offset: utcOffset(zone, at) });
+        } catch (e) {
+          return Response.json({ error: e?.name ?? typeof e, message: String(e?.message ?? e).slice(0, 200) });
+        }
+      }
+      case "/time/version":
+        return Response.json({ tzdbVersion, form: tzdbVersion === null || (typeof tzdbVersion === "string" && /^\d{4}[a-z]$/.test(tzdbVersion)) });
+      // What an app finds of Intl: none, and toLocale* refuses.
+      case "/intl": {
+        let toLocale = "none";
+        try { new Date(0).toLocaleDateString(); } catch (e) { toLocale = String(e?.message ?? e); }
+        return Response.json({ intl: typeof globalThis.Intl, temporal: typeof globalThis.Temporal, toLocale });
+      }
 
       // The bindings an app that declares no egress and no streams gets.
       case "/bindings":

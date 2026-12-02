@@ -1,0 +1,186 @@
+{
+  "id": "time-utc-offset",
+  "title": "utcOffset gives a moment's offset from UTC in a zone, in seconds, on either side of a change of clocks",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=UTC&at=1793673000",
+      "says": "2026-11-03T02:30:00Z in UTC is 0 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": 0
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2FLos_Angeles&at=1793673000",
+      "says": "2026-11-03T02:30:00Z in America/Los_Angeles is -28800 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -28800
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=Asia%2FTokyo&at=1793635200",
+      "says": "2026-11-02T16:00:00Z in Asia/Tokyo is 32400 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": 32400
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=Asia%2FKolkata&at=1793644199",
+      "says": "2026-11-02T18:29:59Z in Asia/Kolkata is 19800 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": 19800
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=Asia%2FKolkata&at=1793644200",
+      "says": "2026-11-02T18:30:00Z in Asia/Kolkata is 19800 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": 19800
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2FLos_Angeles&at=1793429999",
+      "says": "2026-10-31T06:59:59Z in America/Los_Angeles is -25200 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -25200
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2FLos_Angeles&at=1793521800",
+      "says": "2026-11-01T08:30:00Z in America/Los_Angeles is -25200 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -25200
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2FLos_Angeles&at=1793606399",
+      "says": "2026-11-02T07:59:59Z in America/Los_Angeles is -28800 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -28800
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2FLos_Angeles&at=1772956799",
+      "says": "2026-03-08T07:59:59Z in America/Los_Angeles is -28800 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -28800
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2FLos_Angeles&at=1773039599",
+      "says": "2026-03-09T06:59:59Z in America/Los_Angeles is -25200 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -25200
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2FLos_Angeles&at=1773039600",
+      "says": "2026-03-09T07:00:00Z in America/Los_Angeles is -25200 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -25200
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=UTC&at=1798763400",
+      "says": "2027-01-01T00:30:00Z in UTC is 0 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": 0
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2FNew_York&at=1793512799",
+      "says": "a second before New York's clocks go back on 1 November 2026: -14400",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -14400
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2FNew_York&at=1793512800",
+      "says": "the moment they go back: -18000",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -18000
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=Pacific%2FKiritimati&at=1796094000",
+      "says": "2026-12-01T03:00:00Z in Pacific/Kiritimati is 50400 s from UTC",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": 50400
+        }
+      }
+    }
+  ]
+}

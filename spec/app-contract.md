@@ -27,8 +27,9 @@ implementation's own guides for writing an app explain it, never change it.
 An app is a bundle: one ES module, its manifest, and optionally static files.
 
 - **The module exports `App`**, a class that extends `LegibleApp`, imported
-  from the module `legible:app` (`import { LegibleApp } from "legible:app"`):
-  the one module a bundle imports and doesn't contain. `LegibleApp` is a
+  from the module `legible:app` (`import { LegibleApp } from "legible:app"`).
+  A bundle imports two modules it doesn't contain: `legible:app` and
+  `legible:time` (§ Time). `LegibleApp` is a
   Durable Object as Workers defines one: an instance has `this.ctx` and
   `this.env`. The runtime creates one instance per app, and calls its
   `fetch(request)` for each request to the app that isn't for one of its
@@ -762,6 +763,57 @@ what it did.
 `STATE` is for status and small bookkeeping. It survives new versions of
 the app; nothing else can read it.
 
+## Time
+
+The module `legible:time` gives an app, its job and any code it imports a
+moment's offset from UTC in a time zone, from the runtime's own copy of the
+[tz database](https://www.iana.org/time-zones). With it, a moment becomes a
+day in an organization's zone: add the offset and take the day. An app has
+no `Intl` (below), so this is how it gets one.
+
+```js
+import { utcOffset, tzdbVersion } from "legible:time";
+
+utcOffset("America/Los_Angeles", 1796094000)   // -28800
+tzdbVersion                                     // "2026f", or null
+```
+
+- **`utcOffset(zone, at)`** returns the offset in force in `zone` at the
+  moment `at`, in whole seconds, east of UTC positive (`Asia/Tokyo` is
+  `32400`; `Etc/GMT+8`, in the database's own sign, `-28800`). It answers
+  at once, not through a promise. An offset is never rounded: `America/New_York`
+  at 0001-01-01T00:00:00Z is its local mean time, `-17762`.
+- **`zone`** is `UTC`, or a name the runtime's database has, links such as
+  `US/Pacific` included, spelled as the database spells it and matching
+  `/^(?:UTC|[A-Z][A-Za-z_]*(?:\/[A-Za-z0-9_+-]+)+)$/` (the rule
+  `tech.monorail.organization.profile`'s `time_zone` has). Anything else is a
+  `RangeError`: `GMT`, `PST`, `utc`, `america/los_angeles`, an offset such as
+  `+08:00`, a name in another case than the database's (`America/los_angeles`),
+  a name the database lacks (`Mars/Olympus_Mons`), and anything
+  that isn't a string. The message starts with the value as JSON:
+  `"PST" isn't an IANA zone name such as America/Los_Angeles, or UTC`.
+- **`at`** is a whole number of seconds since 1970-01-01T00:00:00Z, from
+  `-62135596800` (0001-01-01T00:00:00Z) to `253402128000`
+  (9999-12-30T00:00:00Z). Anything else is a `RangeError`, a fraction, `NaN`
+  or a number of milliseconds among them:
+  `1.5 isn't a whole number of seconds from 0001-01-01 to 9999-12-30`.
+- **Only that direction.** Every moment has one offset in a zone; a day's
+  midnight may be missing or happen twice when clocks change, so there is
+  no call from a day back to a moment.
+- **`tzdbVersion`** is the database's release, such as `2026f`, or `null`
+  where the runtime can't tell (the reference runtime: V8 doesn't say).
+  Governments change zones' rules, so two hosts holding different releases
+  can disagree about a day in the future. A result that depends on it can
+  name it. A runtime's database is updated with the runtime.
+- **No `Intl`, no `Temporal`.** `Intl` and `Temporal` are undefined in an
+  app and its job, and
+  `toLocaleString`, `toLocaleDateString` and `toLocaleTimeString` of a
+  `Date`, and `toLocaleString` of a number or an array, throw a `TypeError`:
+  `an app has no Intl: dates go through legible:time`. Engines format
+  locales differently, and a deadline counted in the runtime's zone is a day
+  out; a date is formatted for a reader in their browser, which has `Intl`.
+  `localeCompare` is left, and the order it gives is the runtime's.
+
 ## Schedules
 
 An app whose manifest has `schedule: { every }` (`15m`, `1h`, `6h` or `1d`)
@@ -913,6 +965,12 @@ These hold whatever an app's code does.
 |---|---|---|
 | An app has no network of its own: no `fetch` reaches anywhere, the runtime's own address included, whether it declares `egress` or not | `apphost.js`: `globalOutbound: null` | [no-network](../conformance/cases/no-network.json) |
 | An app has `EGRESS`, `STREAMS` and `SCHEDULE` only if its manifest declares egress, streams and a schedule | `apphost.js` | [bindings-only-when-declared](../conformance/cases/bindings-only-when-declared.json) |
+| `utcOffset` gives a moment's offset from UTC in a zone, in seconds, on either side of a change of clocks | `legible-time.js` | [time-utc-offset](../conformance/cases/time-utc-offset.json) |
+| `utcOffset` takes `UTC` or a zone the database has, by its own name, links included, and refuses anything else with a `RangeError` | `legible-time.js` | [time-zones](../conformance/cases/time-zones.json) |
+| `utcOffset` takes a whole number of seconds from 0001-01-01T00:00:00Z to 9999-12-30T00:00:00Z, and refuses anything else with a `RangeError` | `legible-time.js` | [time-moments](../conformance/cases/time-moments.json) |
+| `tzdbVersion` names the database's release, or is `null` | `legible-time.js` | [time-tzdb-version](../conformance/cases/time-tzdb-version.json) |
+| A job imports `legible:time`, by name or as a namespace, and gets the answers a request does | `legible-app.js`: `onWorkers` | [time-in-a-job](../conformance/cases/time-in-a-job.json) |
+| An app has no `Intl` and no `Temporal`, and the `toLocale` methods throw | `legible-time.js`, which `legible-app.js`: `appModules` loads before the app's code | [no-intl](../conformance/cases/no-intl.json) |
 | An app that declares `typst` with a profile the runtime doesn't claim is refused at deploy, saying so, and never runs without its binding | `index.js`: `deployBundle` | [typst-unavailable](../conformance/cases/typst-unavailable.json) |
 | An app that declares `nativeApps` with a profile the runtime doesn't claim is refused at deploy, saying so | `manifest.js`: `validateManifest` | [native-apps-unavailable](../conformance/cases/native-apps-unavailable.json) |
 | An app calls out only with credentials its manifest names, and only once a signer has set them | `capabilities.js`: `Egress` | [egress-declared-credentials](../conformance/cases/egress-declared-credentials.json) |
@@ -1037,6 +1095,10 @@ What the runtime doesn't guarantee yet, said as plainly as what it does:
   header is now `same-origin`, which still sends no referrer to any other
   site. A runtime that sent `no-referrer` broke an app's forms, so no app
   relied on it.
+- **Nor does taking away what was never promised:** `Intl`, `Temporal` and
+  the `toLocale` methods were celld's, never the contract's (the Workers API
+  an app may use is a known gap, below), and an engine without them gave
+  other answers. § Time now says an app has none.
 - Each change comes with its cases, run against the code before the change
   to see them fail.
 

@@ -1,0 +1,24 @@
+{
+  "id": "time-in-a-job",
+  "title": "A job imports legible:time, as a namespace too, and gets the answers a request does",
+  "steps": [
+    {
+      "action": "runSchedule",
+      "app": "probe-job",
+      "says": "the job runs"
+    },
+    {
+      "app": "probe-job",
+      "as": "alice",
+      "path": "/time/job",
+      "retrySeconds": 10,
+      "says": "it kept utcOffset's answer for New York the moment its clocks go back",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -18000
+        }
+      }
+    }
+  ]
+}
