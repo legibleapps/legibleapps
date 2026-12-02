@@ -1,0 +1,76 @@
+{
+  "id": "native-apps-one-app",
+  "title": "A native app enrolled with one app is unknown to every other",
+  "requires": [
+    "native-apps/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-one-a",
+      "version": 1,
+      "says": "the native-apps probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-one-a",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "action": "enrollmentToken",
+      "app": "na-one-a",
+      "label": "conformance",
+      "saveAs": "tok",
+      "says": "a signer creates an enrollment token for na-one-a"
+    },
+    {
+      "app": "na-one-a",
+      "enroll": {
+        "key": "kai",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "kai's native app enrolls with the token",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-one-b",
+      "version": 1,
+      "says": "a second app",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-one-b",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "app": "na-one-a",
+      "path": "/whoami",
+      "says": "it reaches the app it enrolled with",
+      "expect": {
+        "status": 200
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-one-b",
+      "path": "/whoami",
+      "says": "and is unknown to another",
+      "expect": {
+        "status": 401
+      },
+      "native": "kai"
+    }
+  ]
+}

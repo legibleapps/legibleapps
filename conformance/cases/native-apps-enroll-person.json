@@ -1,0 +1,199 @@
+{
+  "id": "native-apps-enroll-person",
+  "title": "A person signed in at the app enrolls a native app by confirming it from the app's own pages, with a code that works once",
+  "requires": [
+    "native-apps/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-person",
+      "version": 1,
+      "says": "the native-apps probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-person",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "app": "na-person",
+      "path": "/_legible/native/enroll?state=state-0123456789ab&challenge={challenge:kai}&port=48123&label=Kai%27s%20Mac",
+      "says": "nobody signed in is sent to sign in",
+      "expect": {
+        "status": 302
+      }
+    },
+    {
+      "app": "na-person",
+      "path": "/_legible/native/enroll?state=state-0123456789ab&challenge=short&port=48123&label=Kai",
+      "says": "a request that isn't the profile's is refused",
+      "expect": {
+        "status": 400
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-person",
+      "path": "/_legible/native/enroll?state=state-0123456789ab&challenge={challenge:kai}&port=48123&label=Kai%27s%20Mac",
+      "says": "a signed-in person is asked to confirm",
+      "expect": {
+        "status": 200
+      },
+      "saveForm": {
+        "form": "/_legible/native/enroll"
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-person",
+      "path": "/_legible/native/enroll",
+      "says": "a confirmation from another origin is refused",
+      "expect": {
+        "status": 403
+      },
+      "method": "POST",
+      "headers": {
+        "origin": "https://elsewhere.example",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:form}",
+      "as": "alice"
+    },
+    {
+      "app": "na-person",
+      "path": "/_legible/native/enroll",
+      "says": "from the app's own page, the browser is sent to the native app with a code",
+      "expect": {
+        "status": 302,
+        "headerStartsWith": {
+          "location": "http://127.0.0.1:48123/callback?state=state-0123456789ab&code="
+        }
+      },
+      "method": "POST",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:form}",
+      "saveQuery": {
+        "code": "code"
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-person",
+      "enroll": {
+        "key": "kai",
+        "via": "code",
+        "with": "{var:code}"
+      },
+      "says": "the native app enrolls with the code, its verifier and a proof",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "na-person",
+      "path": "/whoami",
+      "says": "it is enrolled by a person",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"via\":\"person\""
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-person",
+      "path": "/whoami",
+      "says": "as the person who confirmed",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"sub\":\"alice\""
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-person",
+      "path": "/whoami",
+      "says": "with the label they were shown",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"label\":\"Kai's Mac\""
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-person",
+      "enroll": {
+        "key": "lee",
+        "via": "code",
+        "with": "{var:code}"
+      },
+      "says": "the code works once",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "app": "na-person",
+      "path": "/_legible/native/enroll?state=state-0123456789ab&challenge={challenge:lee}&port=48123&label=Lee",
+      "says": "another native app asks",
+      "expect": {
+        "status": 200
+      },
+      "saveForm": {
+        "form2": "/_legible/native/enroll"
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-person",
+      "path": "/_legible/native/enroll",
+      "says": "and is confirmed",
+      "expect": {
+        "status": 302
+      },
+      "method": "POST",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:form2}",
+      "saveQuery": {
+        "code2": "code"
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-person",
+      "enroll": {
+        "key": "lee",
+        "via": "code",
+        "with": "{var:code2}",
+        "verifier": "wrong"
+      },
+      "says": "a verifier that isn't the challenge's is refused",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "app": "na-person",
+      "enroll": {
+        "key": "lee",
+        "via": "code",
+        "with": "{var:code2}",
+        "proof": "wrong"
+      },
+      "says": "so is a proof from another key",
+      "expect": {
+        "status": 400
+      }
+    }
+  ]
+}

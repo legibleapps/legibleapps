@@ -1,0 +1,127 @@
+{
+  "id": "native-apps-off-until-enabled",
+  "title": "Native apps are off for an app until a signer turns them on, and turning them off refuses the enrolled ones without forgetting them",
+  "requires": [
+    "native-apps/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-off",
+      "version": 1,
+      "says": "the native-apps probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "na-off",
+      "path": "/_legible/native/enroll?state=state-0123456789ab&challenge={challenge:kai}&port=48123&label=Kai",
+      "says": "before a signer turns native apps on, the enrollment page isn't there",
+      "expect": {
+        "status": 404
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-off",
+      "enroll": {
+        "key": "kai",
+        "via": "token",
+        "with": "lan1_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA@nowhere.example"
+      },
+      "says": "nor is enrollment by token",
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "app": "na-off",
+      "path": "/whoami",
+      "says": "a signed request is refused, saying why",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "native apps are off"
+      },
+      "native": {
+        "key": "lee",
+        "tamper": "unenrolled"
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-off",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "action": "enrollmentToken",
+      "app": "na-off",
+      "label": "conformance",
+      "saveAs": "tok",
+      "says": "a signer creates an enrollment token for na-off"
+    },
+    {
+      "app": "na-off",
+      "enroll": {
+        "key": "kai",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "once on, a native app enrolls",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "na-off",
+      "path": "/whoami",
+      "says": "and reaches the app",
+      "expect": {
+        "status": 200
+      },
+      "native": "kai"
+    },
+    {
+      "action": "disableNativeApps",
+      "app": "na-off",
+      "says": "a signer turns native apps off"
+    },
+    {
+      "app": "na-off",
+      "path": "/whoami",
+      "says": "the enrolled native app is refused",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "native apps are off"
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-off",
+      "enroll": {
+        "key": "lee",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "and nothing enrolls",
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-off",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "app": "na-off",
+      "path": "/whoami",
+      "says": "turned on again, the native app enrolled before is let back in",
+      "expect": {
+        "status": 200
+      },
+      "native": "kai"
+    }
+  ]
+}

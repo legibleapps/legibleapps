@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { assetPathError, bundleHashOf, contentTypeOf, typstPathError } from "../cli/lib/bundle.js";
+import { assetPathError, bundleHashOf, contentTypeOf, nativeAppsError, typstPathError } from "../cli/lib/bundle.js";
 
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 // A file is named in a bundle by the SHA-256 of its bytes.
@@ -90,4 +90,23 @@ test("a file can't move between the static files and the Typst files unnoticed",
 test("Typst paths are plain relative paths, and may start with a reserved segment", () => {
   for (const ok of ["letter.typ", "fonts/Inter-Regular.otf", "api/data.json", "auth/x.typ"]) assert.equal(typstPathError(ok), null, ok);
   for (const bad of ["", "/abs.typ", "../up.typ", "a/../b.typ", ".hidden", "a//b", "a:b.typ", "a b.typ"]) assert.notEqual(typstPathError(bad), null, bad);
+});
+
+test("a manifest's nativeApps is checked as the contract says", () => {
+  const good = { profile: "native-apps/1", paths: ["PUT /v1/report", "GET /items/{id}"], enroll: ["token"] };
+  assert.equal(nativeAppsError(good), null);
+  const bad = (over) => assert.ok(nativeAppsError({ ...good, ...over }), JSON.stringify(over));
+  bad({ profile: "native-apps" });
+  bad({ paths: [] });
+  bad({ paths: Array.from({ length: 51 }, (_, i) => `GET /p${i}`) });
+  bad({ paths: ["get /x"] });
+  bad({ paths: ["GET x"] });
+  bad({ paths: ["GET /a//b"] });
+  bad({ paths: ["GET /a/{}"] });
+  bad({ paths: ["GET /_legible/native/self"] });
+  bad({ paths: ["GET /x", "GET /x"] });
+  bad({ enroll: [] });
+  bad({ enroll: ["mdm"] });
+  bad({ enroll: ["token", "token"] });
+  assert.ok(nativeAppsError(null));
 });

@@ -1,0 +1,173 @@
+{
+  "id": "native-apps-enroll-token",
+  "title": "An enrollment token a signer made enrolls a key with a proof, for its own app only, and revoking it leaves what it enrolled",
+  "requires": [
+    "native-apps/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-token",
+      "version": 1,
+      "says": "the native-apps probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-token-other",
+      "version": 1,
+      "says": "a second app, for a token that isn't this app's",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-token",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-token-other",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "action": "enrollmentToken",
+      "app": "na-token",
+      "label": "Jamf",
+      "saveAs": "tok",
+      "says": "a signer creates an enrollment token for na-token"
+    },
+    {
+      "action": "enrollmentToken",
+      "app": "na-token-other",
+      "label": "conformance",
+      "saveAs": "other",
+      "says": "a signer creates an enrollment token for na-token-other"
+    },
+    {
+      "app": "na-token",
+      "enroll": {
+        "key": "kai",
+        "via": "token",
+        "with": "{var:tok}",
+        "label": "Kai's Mac"
+      },
+      "says": "a native app enrolls with the app's token and a proof",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "na-token",
+      "path": "/whoami",
+      "says": "it is enrolled by token",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"via\":\"token\""
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-token",
+      "path": "/whoami",
+      "says": "with the token's label",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"tokenLabel\":\"Jamf\""
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-token",
+      "path": "/whoami",
+      "says": "and its own",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"label\":\"Kai's Mac\""
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-token",
+      "enroll": {
+        "key": "lee",
+        "via": "token",
+        "with": "{var:other}"
+      },
+      "says": "another app's token is refused",
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "app": "na-token",
+      "enroll": {
+        "key": "lee",
+        "via": "token",
+        "with": "{var:tok}",
+        "proof": "wrong"
+      },
+      "says": "a proof from another key is refused",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "app": "na-token",
+      "enroll": {
+        "key": "lee",
+        "via": "token",
+        "with": "{var:tok}",
+        "proof": "none"
+      },
+      "says": "so is no proof",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "app": "na-token",
+      "enroll": {
+        "key": "kai",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "a key already enrolled is refused",
+      "expect": {
+        "status": 409
+      }
+    },
+    {
+      "action": "revokeEnrollmentToken",
+      "app": "na-token",
+      "token": "{var:tok}",
+      "says": "a signer revokes the token"
+    },
+    {
+      "app": "na-token",
+      "enroll": {
+        "key": "lee",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "a revoked token enrolls nothing",
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "app": "na-token",
+      "path": "/whoami",
+      "says": "and the native app it enrolled is still let in",
+      "expect": {
+        "status": 200
+      },
+      "native": "kai"
+    }
+  ]
+}

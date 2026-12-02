@@ -41,6 +41,7 @@ fails rather than being skipped.
 | `apps/probe-app-scheduled`, `apps/probe-no-job` | Installed by `scheduled-is-a-job`, never at start: one has `App.scheduled()`, the other a schedule and no job, and a deploy refuses both |
 | `apps/probe-emits-approval`, `apps/probe-emits-trust`, `apps/probe-id-host` | Installed by `emit-reserved-types` and `reserved-app-ids`, never at start: one emits `app-approval/v2`, one `publisher-trust/v3`, the third has the id `host`, names the runtime keeps for itself, and a deploy refuses each |
 | `apps/probe-typst` | Never installed at start: a staff app that renders with `typst/1`, which each of its cases installs under an id of its own (a runtime that doesn't claim the profile refuses it, which `typst-unavailable` checks). Its Typst files (`typst/`) are a template, an image and a font of its own (Atkinson Hyperlegible, OFL, with its licence), and documents that fail on purpose: one that shows its `today` and `inputs` in its error, one that loops, one that holds more and more memory, and ones that read a package, a path outside its files and one above `/`. Its code carries a second font (Atkinson Hyperlegible Mono, OFL), which it gives in a call's files to show a call can't add one. It answers with the PDF it got (whether it is one, its SHA-256 and the fonts it names) or the render's error as text, `422` |
+| `apps/probe-native` | Never installed at start: the `native-apps/1` cases install it, each under an id of its own (some with `nativeEnroll` in place of its `enroll`), and a runtime that doesn't claim the profile refuses it (`native-apps-unavailable`). Native apps may call five of its paths; people any. It reports who reached it and with what headers, remembers every path that woke it, has a file whose path it also answers itself, tries to sign a record, and lists, gets and revokes its native apps |
 | `apps/probe-release` | Never installed at start: the `releases/1` cases pack it as a signed release, each under an id of its own (and `releases-bound` tries to deploy it over one), and it answers with its id and version, so a case sees which release runs |
 | `run.test.mjs` | The runner |
 | `profiles.mjs` | Reads the profiles, their parameters and their cases from `spec/runtime-profiles.md`, for the runner and `test/contract.test.mjs` |
@@ -100,13 +101,17 @@ Steps run in order. Most are one request:
 | `sessionAt` | Use the person's session at this other app instead (to show it isn't accepted) |
 | `method` | Default `GET` |
 | `path` | Path and query |
-| `headers` | Extra request headers. In a value, `{app}` is the app's origin, `{host}` the host's, `{app:<id>}` another app's, `{param:<name>}` a parameter the runtime declared for a profile the case requires, and `{publicKey:<publisher>/<id>}` the public key of the runner's publisher key of that name (in `path` and `body` too) |
+| `headers` | Extra request headers. In a value, `{app}` is the app's origin, `{challenge:<key>}` the PKCE challenge of a native app key's verifier and `{nativeId:<key>}` the id it enrolled as (`native-apps/1`), `{host}` the host's, `{app:<id>}` another app's, `{param:<name>}` a parameter the runtime declared for a profile the case requires, and `{publicKey:<publisher>/<id>}` the public key of the runner's publisher key of that name (in `path` and `body` too) |
 | `body` | A request body, sent as `text/plain` unless `headers` says otherwise |
 | `release` | The body is a signed release the runner packs (below), sent as `application/zip` |
 | `says` | What the step shows, for the report |
 | `expect` | What must be true of the response, below |
 | `saveBodyAs` | Save the response body under a name; `{var:<name>}` in a later step's `path`, `headers` or `body` is that body |
 | `saveJson` | `{ "<name>": "<key>" }`: save a top-level key of a JSON body, as text, under a name, used as `{var:<name>}` is |
+| `saveQuery` | `{ "<name>": "<parameter>" }`: a query parameter of the redirect's `Location`, saved under a name |
+| `native` | Sign the request as a native app (`native-apps/1`): a key's name, or `{ key, tamper, signFor }`. The runner makes a P-256 key for each name the first time a case names it, kept for that case. `tamper`: `skew` (made ten minutes ago), `body` (a body signed other than the one sent) or `unenrolled` (a key never enrolled); `signFor`, an app id whose hostname the signature names instead |
+| `enroll` | In place of `path`, `method` and `body`: the key enrolls, as the profile says, `{ key, via, with, label }`: `via` `token` or `code`, `with` the token or code (placeholders filled). To see refusals: `proof` `wrong` (another key's) or `none`, `verifier` `wrong`. A `201` makes the key enrolled, as the id the answer gave |
+| `replay` | In place of `path`, `method` and `body`: a key's name, whose last signed request is sent again exactly as it was |
 | `saveForm` | `{ "<name>": "<path>" }`: from an HTML body, the form whose `action` is that path, as a browser would send it: each `input`'s `name` and `value`, URL-encoded, saved under a name. Nothing else of the page's markup is read |
 | `retrySeconds` | Try again until `expect` holds or this many seconds pass, for what a runtime does in the background |
 | `delayMs` | Wait this long before sending |
@@ -123,7 +128,7 @@ Steps run in order. Most are one request:
 | `headers` | each named header has exactly this value (placeholders as above) |
 | `headersAbsent` | none of these headers is present |
 | `headerStartsWith` | each named header starts with this |
-| `bodyIncludes`, `bodyExcludes` | the body does, or doesn't, contain this text |
+| `bodyIncludes`, `bodyExcludes` | the body does, or doesn't, contain this text (placeholders filled) |
 | `minSeconds` | the answer took at least this long (for a call that has to wait) |
 | `maxSeconds` | the answer took at most this long (for a limit that must stop something in time) |
 
@@ -168,7 +173,11 @@ would, rather than answering a request:
 |---|---|---|
 | `runSchedule` | `app` | Runs the app's job now, as its schedule would |
 | `setCredential` | `credential`: `{ name, host, auth, allow, rate, apps }` (below) | A signer sets an egress credential with these rules. Its secret is the runner's, and the runner's mock vendor checks it |
-| `install` | `appDir`, `id`, `version`, `expect: { installed, messageIncludes }` | Deploys `apps/<appDir>`, as a signer's real deploy would, and checks whether it was refused and why |
+| `install` | `appDir`, `id`, `version`, `nativeEnroll`, `expect: { installed, messageIncludes }` | Deploys `apps/<appDir>`, as a signer's real deploy would, and checks whether it was refused and why. `nativeEnroll` replaces its manifest's `nativeApps.enroll` |
+| `enableNativeApps`, `disableNativeApps` | `app` | A signer turns native apps on, or off, for the app (`native-apps/1`) |
+| `enrollmentToken` | `app`, `label`, `saveAs` | A signer creates an enrollment token for the app, with the label; the runner saves it under `saveAs` |
+| `revokeEnrollmentToken` | `app`, `token` | A signer revokes the token (placeholders filled) |
+| `revokeNativeApp` | `app`, `key` | A signer revokes the native app that key enrolled as |
 | `crash` | | The runtime stops without warning, as a killed process does, and starts again on what it had stored (`durability/1`) |
 | `scanOffNode` | `find`, `absent` | The off-node copy (the adapter's `offNode()`): each of `find` is in it as the runtime reads it back (`plain`, the control), and none of `absent` is in its bytes or its objects' names (`raw`), as text, base64, base64url or hex (`offnode-encrypted/1`) |
 | `tamperOffNode` | `kind`, `app` | Someone with the bucket changes the off-node copy of `app`'s own database: `flip` one byte of its newest object, or `substitute` an older object's bytes for the newest's (`offnode-encrypted/1`). After the case, pass or fail, the runner calls the adapter's `recover()` |
@@ -251,6 +260,9 @@ runtime running with those apps installed, and returns the members below.
 | `recover()` | *Optional, for `offnode-encrypted/1`.* A fresh runtime after a case that tampered with its copy, which it may rightly refuse to start from: nothing stored, the apps installed as at `start`; resolves once it answers. Keys the operator keeps (the sealing key) carry over, as across a rebuild. Every later case runs on it |
 | `loseNode()` | *Optional, for `node-loss/1`.* Deletes everything the runtime kept on the node but its off-node storage, and starts it again from that, with the keys an operator keeps to rebuild; resolves once it answers again |
 | `crash()` | *Optional, for `durability/1`.* Stops the runtime without warning (no shutdown it could use to save anything) and starts it again on what it had stored; resolves once it answers again. The runner goes on using the sessions it had, so they must survive a crash |
+| `enableNativeApps(app)`, `disableNativeApps(app)` | *Optional, for `native-apps/1`.* Turns native apps on, or off, for an app, as a signer would |
+| `enrollmentToken(app, label)` | *Optional, for `native-apps/1`.* Creates an enrollment token for the app as a signer would, and resolves to it: `lan1_<secret>@<app's hostname>` |
+| `revokeEnrollmentToken(app, token)`, `revokeNativeApp(app, id)` | *Optional, for `native-apps/1`.* Revokes a token, or a native app, as a signer would |
 | `browserSignIn(person)` | *Optional, for browser steps.* A URL that, opened in a browser, signs `person` in at the host |
 | `browserLaunchOptions` | *Optional.* Options for launching Chromium, such as how to reach the runtime's hostnames |
 | `profiles` | *Optional.* The [runtime profiles](../spec/runtime-profiles.md) the runtime claims, each with the parameters it declares: `{ "memory-limit/1": { memoryMb: 128 } }`. None, if absent. A claim of a profile that isn't defined, or without its parameters, fails the run |

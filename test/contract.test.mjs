@@ -115,10 +115,24 @@ test("every case is well formed", () => {
         continue;
       }
       if (s.action !== undefined) {
-        assert.ok(["runSchedule", "setCredential", "install", "crash", "loseNode", "scanAtRest", "scanLogs", "scanAnswers", "scanOffNode", "tamperOffNode"].includes(s.action), `${f}: no action "${s.action}"`);
+        assert.ok(["runSchedule", "setCredential", "install", "crash", "loseNode", "scanAtRest", "scanLogs", "scanAnswers", "scanOffNode", "tamperOffNode", "enableNativeApps", "disableNativeApps", "enrollmentToken", "revokeEnrollmentToken", "revokeNativeApp"].includes(s.action), `${f}: no action "${s.action}"`);
         continue;
       }
-      assert.ok(typeof s.path === "string" && s.path.startsWith("/"), `${f}: every request step has a path`);
+      // An enroll step's path is the runner's, and a replay's the request it repeats (native-apps/1).
+      if (s.enroll !== undefined) {
+        assert.ok(["token", "code"].includes(s.enroll.via), `${f}: an enroll step's via is token or code`);
+        assert.match(s.enroll.key ?? "", /^[a-z][a-z0-9-]*$/, `${f}: an enroll step names its key`);
+        assert.equal(s.path, undefined, `${f}: an enroll step has no path`);
+      } else if (s.replay !== undefined) {
+        assert.equal(s.path, undefined, `${f}: a replay has no path`);
+      } else {
+        assert.ok(typeof s.path === "string" && s.path.startsWith("/"), `${f}: every request step has a path`);
+      }
+      if (s.native !== undefined) {
+        const n = typeof s.native === "string" ? { key: s.native } : s.native;
+        assert.match(n.key ?? "", /^[a-z][a-z0-9-]*$/, `${f}: a signed step names its key`);
+        if (n.tamper !== undefined) assert.ok(["skew", "body", "unenrolled"].includes(n.tamper), `${f}: no tamper "${n.tamper}"`);
+      }
       // A release the runner packs (conformance/run.test.mjs, releaseOf).
       if (s.release !== undefined) {
         const r = s.release;
