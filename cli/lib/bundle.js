@@ -47,11 +47,14 @@ export function assetPathError(path) {
 }
 
 // Why a path can't be a Typst file's, or null if it can: a static file's
-// rules, but for the reserved first segments, since it is never served.
+// rules, but for the reserved first segments, since it is never served;
+// and not under call/, where a render puts the call's own files.
 export function typstPathError(path) {
   if (typeof path !== "string" || !path) return "empty path";
   if (path.length > 255) return "path longer than 255 characters";
-  for (const s of path.split("/")) if (!SEGMENT.test(s)) return `"${s}" is not a plain file or folder name`;
+  const segments = path.split("/");
+  for (const s of segments) if (!SEGMENT.test(s)) return `"${s}" is not a plain file or folder name`;
+  if (segments[0] === "call") return "/call/ is where a render puts the call's own files";
   return null;
 }
 

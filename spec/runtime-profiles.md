@@ -590,15 +590,17 @@ where it runs.
   profile; a runtime may claim several, and each app names the one it was
   written for.
 - **The base fonts** are these files, Typst 0.15.1's own (`typst-assets`
-  0.15.1), and every render has them. An app's own come from its Typst
-  files.
+  0.15.1), and every render has them, in this order, which is
+  `typst-assets`' own: the rows top to bottom, each row's faces left to
+  right. An app's own come from its Typst files, after them (app contract
+  § Rendering).
 
 | Family | Faces | SHA-256 of each file, in that order |
 |---|---|---|
 | Libertinus Serif | Regular, Bold, Italic, Bold Italic, Semibold, Semibold Italic | `fcf06307a77367394fcb0ccb241e59eea70dba3d732be309647611224679c733`, `0264914210ed51b3231ebc92ce529e9f2e166ba9eebf0cd4a579558690a27b64`, `9a393d63d6e05f620d3dc0190dfd35a8ede58c0808cf0fc9de7fcb9c723e4c24`, `47a665259f09f554f5d133d7718cdad43ff462c6a6b2328f38023465e62d57ce`, `a4b3f28e85881db34695c1f005e4c79233a6caf3a2bd286c9b418c025fb99308`, `397f0d7aba35ae6a988948ae046c14c6b1e0d270fcc6e292b8bc29fd625c6101` |
 | NewComputerModern Math | Bold, Book, Regular | `c6c0e060da57d4f44274705afb956013047231dc62be5a4b02a351ab0dc43f2f`, `2ea09ebc9167b1e1a66f31390dc917f2d4004ecfca72d51b28010e4ad6becd95`, `d66ac1cc91c55c24d3636ae2df1238076debdff51841f9893fc5419cc2df3df7` |
 | NewComputerModern | 10 Regular, 10 Bold, 10 Italic, 10 BoldItalic | `328698d764ccdf7acf6bc1088aefd83a237f6a1d8b812de1e77ac5e4483bf3d1`, `40b0b32b63655fe802679ee4a14adb29c762a4712095d9c84cf7df7852b5152e`, `a55d07607eec48889b6e7e7d51d7703c3beb915a39690f34fe01b4e2a744a9d6`, `fb53f43500c8ffbcc6dfdea5a519961d475543174ea2a0dcbe16c08510299fdf` |
-| DejaVu Sans Mono | Book, Bold, Oblique, Bold Oblique | `b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582`, `bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769`, `742097840c541870e8d6dc5c9b37bb1ceeea6c0dedd1d475faf903ef9df734b0`, `91713a71d550bba22c2a6b2bb2a9ad8f9a159e12e4e9f0a5b2677998ba21213e` |
+| DejaVu Sans Mono | Bold, Bold Oblique, Oblique, Book | `bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769`, `91713a71d550bba22c2a6b2bb2a9ad8f9a159e12e4e9f0a5b2677998ba21213e`, `742097840c541870e8d6dc5c9b37bb1ceeea6c0dedd1d475faf903ef9df734b0`, `b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582` |
 
 ### Parameters
 
@@ -613,6 +615,8 @@ where it runs.
 | Guarantee | Cases |
 |---|---|
 | A render gives the PDF of the app's Typst files and the call's own, with `main` either; the same call gives the same bytes | [typst-render](../conformance/cases/typst-render.json) |
+| Two runtimes give the same call the same bytes: the document's identifier is the call's identity and the fonts are in the order app contract § Rendering gives | *not yet a case* |
+| A deploy with a Typst file under `call/` is refused | *not yet a case* |
 | `datetime.today()` is the call's `today` and `sys.inputs` its `inputs`; a call without `today`, or with an input that isn't a string, is refused as invalid | [typst-today-and-inputs](../conformance/cases/typst-today-and-inputs.json) |
 | A render reads nothing but the app's Typst files and the call's: a package, a path outside them and a path with `..` above `/` are each a compile error, saying which | [typst-reads-nothing-else](../conformance/cases/typst-reads-nothing-else.json) |
 | A document's errors reject the render with `typst: compile failed`, then each error with its place | [typst-compile-errors](../conformance/cases/typst-compile-errors.json) |

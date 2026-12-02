@@ -92,6 +92,11 @@ test("Typst paths are plain relative paths, and may start with a reserved segmen
   for (const bad of ["", "/abs.typ", "../up.typ", "a/../b.typ", ".hidden", "a//b", "a:b.typ", "a b.typ"]) assert.notEqual(typstPathError(bad), null, bad);
 });
 
+test("no Typst file is under call/, where a render puts the call's own files", () => {
+  for (const bad of ["call/main.typ", "call/data/x.json"]) assert.match(typstPathError(bad), /call's own files/, bad);
+  for (const ok of ["calls/x.typ", "a/call/x.typ", "call.typ"]) assert.equal(typstPathError(ok), null, ok);
+});
+
 test("a manifest's nativeApps is checked as the contract says", () => {
   const good = { profile: "native-apps/1", paths: ["PUT /v1/report", "GET /items/{id}"], enroll: ["token"] };
   assert.equal(nativeAppsError(good), null);

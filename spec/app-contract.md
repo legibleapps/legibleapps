@@ -469,6 +469,21 @@ profile the manifest names, then those words), so an app that declares
 - **The same call gives the same bytes,** on any runtime that claims the
   profile: a PDF depends on the app's bundle, the call's arguments and the
   profile, nothing else. It carries no time but what the document sets.
+  Two things Typst is given would otherwise differ between runtimes, so
+  both are fixed here:
+  - **The document's identifier,** from which Typst makes the PDF's `/ID`
+    and its XMP document ID, is the SHA-256, in lowercase hex, of the
+    call's identity: `{ bundleHash, files, inputs, main, profile, today }`
+    in the canonical JSON of streams (§ Streams: no whitespace, keys sorted
+    by their UTF-8 bytes). `bundleHash` is the app's (§ The bundle and its
+    hash); `files` maps each of the call's names to the SHA-256, in
+    lowercase hex, of its content's bytes; `inputs` is the call's; `profile`
+    is the manifest's (`typst/1`); `main` and `today` are the call's, as
+    given. `files` and `inputs` are `{}` when the call has none.
+  - **The order of the fonts:** the base set in the profile's order, then
+    the font files among the app's Typst files in path order (paths
+    compared as UTF-8 bytes), each collection's faces in the collection's
+    own order. Where two faces would serve equally, Typst takes the first.
 - **A render waits for its turn.** The profile's `renders` run on the host
   at once; the rest wait, the apps waiting taking turns, and each app's in
   the order it asked. A render that hasn't started within 30 seconds is
@@ -815,7 +830,9 @@ none). The bundle's hash, which every record names as
 
 A Typst file's path follows a static file's rules (§ Static files), but
 for the reserved first segments, which don't apply: they are never served.
-At most 2,000 of them, each at most 25 MiB.
+Its first segment isn't `call`, though: that is where a render puts the
+call's own files (§ Rendering), so the CLI's `build` refuses one, and so
+does a deploy. At most 2,000 of them, each at most 25 MiB.
 
 (`cli/lib/bundle.js`, `bundleHashOf`.) The runtime computes it: a
 manifest's `bundleHash` that differs is refused, and so is a file whose bytes
