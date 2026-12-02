@@ -25,7 +25,7 @@ const MODES = ["unsigned", "tamper", "substitute", "bad-sig", "dup-manifest", "d
 if (!out || !MODES.includes(mode)) throw new Error(`usage: release-damage.mjs ${MODES.join("|")} INPUT OUT.zip`);
 
 if (mode === "unsigned") {
-  writeFileSync(out, await packRelease({ appDir: input, sequence: 1, release: "unsigned" }));
+  writeFileSync(out, (await packRelease({ appDir: input, sequence: 1, release: "unsigned" })).zip);
 } else if (mode === "no-sbom") {
   writeFileSync(out, withoutSbom(readFileSync(input), readFileSync(other)));
 } else {

@@ -201,7 +201,7 @@ function keyOf(name) {
 const DAMAGE = ["tamper", "substitute"];
 async function releaseOf(spec, vars) {
   const { dir, manifest } = appCopy(spec.app ?? "probe-release", spec);
-  let zip = await packRelease({
+  let { zip } = await packRelease({
     appDir: dir, secretKey: spec.key ? keyOf(spec.key).secretKey : undefined,
     sequence: spec.sequence, release: `${manifest.id} ${spec.sequence}`,
     ...(spec.contract !== undefined ? { contract: spec.contract } : {}),
