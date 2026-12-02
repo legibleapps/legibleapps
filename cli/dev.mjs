@@ -241,6 +241,7 @@ export async function dev(appDirs, { fixture } = {}) {
       a.id = built.manifest.id;
       const r = await deployBundle(URL_BASE, TOKEN, built.dir, "/api/dev/apps");
       say(`deployed ${r.id} (${r.bundleHash.slice(0, 12)})${r.files ? `, ${r.files} files` : ""}`);
+      for (const w of r.warnings ?? []) console.error(`warning: ${w}`);
     };
 
     for (const a of apps) {

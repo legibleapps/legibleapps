@@ -125,14 +125,16 @@ export async function run(argv, commands = {}) {
 
   const files = (n) => (n ? `, ${n} file${n === 1 ? "" : "s"}` : "");
   if (cmd === "build") {
-    const { manifest, code, assets } = await buildApp(target);
+    const { manifest, code, assets, warnings } = await buildApp(target);
     console.log(`built ${manifest.id} v${manifest.version}: ${code.length} bytes${files(Object.keys(assets).length)}, ${manifest.bundleHash.slice(0, 16)}`);
+    for (const w of warnings) console.error(`warning: ${w}`);
     return;
   }
   if (cmd === "deploy") {
     const { deployBundle } = await import("./deploy.mjs");
     const r = await deployBundle(url, token, (await buildApp(target)).dir);
     console.log(`deployed ${r.id} v${r.version} (${r.bundleHash.slice(0, 16)})${files(r.files)}`);
+    for (const w of r.warnings ?? []) console.error(`warning: ${w}`);
     return;
   }
   if (cmd === "records") {

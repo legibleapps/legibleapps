@@ -1,7 +1,11 @@
 // What a bundle is: an app's code, its static files and its Typst files, under one hash.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { buildApp } from "../cli/build.mjs";
 import { assetPathError, bundleHashOf, contentTypeOf, nativeAppsError, typstPathError } from "../cli/lib/bundle.js";
 
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -114,4 +118,44 @@ test("a manifest's nativeApps is checked as the contract says", () => {
   bad({ enroll: ["mdm"] });
   bad({ enroll: ["token", "token"] });
   assert.ok(nativeAppsError(null));
+});
+
+// A throwaway app with static files under web/, built, then removed.
+async function buildIcon(icon, files = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "icon-app-"));
+  try {
+    mkdirSync(join(dir, "src"));
+    mkdirSync(join(dir, "web"));
+    writeFileSync(join(dir, "src/index.js"), "export class App {}\n");
+    writeFileSync(join(dir, "legible-app.json"), JSON.stringify({ id: "tech.example.icon", version: "1.0.0", assets: { dir: "web" }, icon }));
+    for (const [path, bytes] of Object.entries(files)) writeFileSync(join(dir, "web", path), bytes);
+    return await buildApp(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// A PNG header saying width x height: all the size check reads.
+function png(width, height) {
+  const b = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b);
+  b.writeUInt32BE(width, 16);
+  b.writeUInt32BE(height, 20);
+  return b;
+}
+
+test("a build warns about an icon that is not square", async () => {
+  const built = await buildIcon("icon.png", { "icon.png": png(32, 16), "index.html": "<p>hi</p>" });
+  assert.deepEqual(built.warnings, ["icon: icon.png is not square (32×16)"]);
+});
+
+test("a build warns about an icon it will ignore", async () => {
+  assert.deepEqual((await buildIcon("missing.png")).warnings, ["icon: missing.png is not in files"]);
+  assert.deepEqual((await buildIcon("nope")).warnings, ['icon: "nope" is neither one emoji nor an .svg or .png in files']);
+});
+
+test("a build with a square icon file, an emoji or no icon has no warnings", async () => {
+  assert.deepEqual((await buildIcon("icon.png", { "icon.png": png(16, 16) })).warnings, []);
+  assert.deepEqual((await buildIcon("💡")).warnings, []);
+  assert.deepEqual((await buildIcon(undefined)).warnings, []);
 });
