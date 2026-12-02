@@ -1,6 +1,6 @@
 {
   "id": "time-in-a-job",
-  "title": "A job imports legible:time and gets the answers a request does",
+  "title": "A job imports legible:time, as a namespace too, and gets the answers a request does",
   "steps": [
     {
       "action": "runSchedule",

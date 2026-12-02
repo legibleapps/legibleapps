@@ -3,7 +3,9 @@
 // STATE, which App reads back. App also exercises STATE itself. It uses only
 // the app contract (docs/app-contract.md).
 import { LegibleApp } from "legible:app";
-import { utcOffset } from "legible:time";
+// A namespace import, as a bundle may keep one: a runtime resolves it as it
+// resolves named ones.
+import * as time from "legible:time";
 
 const json = (v) => Response.json(v);
 const outcome = async (f) => {
@@ -71,7 +73,7 @@ export default {
   async scheduled(info, env) {
     const seen = { args: arguments.length, info: Object.keys(info).sort(), env: Object.keys(env).sort(), started: true };
     await env.STATE.put("job", seen);
-    await env.STATE.put("time", { offset: utcOffset("America/New_York", 1793512800) });
+    await env.STATE.put("time", { offset: time.utcOffset("America/New_York", 1793512800) });
     // Run code without awaiting, so a request answered meanwhile shows the
     // job isn't in the app's instance.
     const n = (await env.STATE.get("spin")) ?? 0;

@@ -73,7 +73,7 @@ export class App extends LegibleApp {
       case "/intl": {
         let toLocale = "none";
         try { new Date(0).toLocaleDateString(); } catch (e) { toLocale = String(e?.message ?? e); }
-        return Response.json({ intl: typeof globalThis.Intl, toLocale });
+        return Response.json({ intl: typeof globalThis.Intl, temporal: typeof globalThis.Temporal, toLocale });
       }
 
       // The bindings an app that declares no egress and no streams gets.

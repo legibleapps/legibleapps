@@ -800,7 +800,8 @@ tzdbVersion                                     // "2026f", or null
   Governments change zones' rules, so two hosts holding different releases
   can disagree about a day in the future. A result that depends on it can
   name it. A runtime's database is updated with the runtime.
-- **No `Intl`.** `Intl` is undefined in an app and its job, and
+- **No `Intl`, no `Temporal`.** `Intl` and `Temporal` are undefined in an
+  app and its job, and
   `toLocaleString`, `toLocaleDateString` and `toLocaleTimeString` of a
   `Date`, and `toLocaleString` of a number or an array, throw a `TypeError`:
   `an app has no Intl: dates go through legible:time`. Engines format
@@ -962,8 +963,8 @@ These hold whatever an app's code does.
 | `utcOffset` takes `UTC` or a zone the database has, by its own name, links included, and refuses anything else with a `RangeError` | `legible-time.js` | [time-zones](../conformance/cases/time-zones.json) |
 | `utcOffset` takes a whole number of seconds from 0001-01-01T00:00:00Z to 9999-12-30T00:00:00Z, and refuses anything else with a `RangeError` | `legible-time.js` | [time-moments](../conformance/cases/time-moments.json) |
 | `tzdbVersion` names the database's release, or is `null` | `legible-time.js` | [time-tzdb-version](../conformance/cases/time-tzdb-version.json) |
-| A job imports `legible:time` and gets the answers a request does | `legible-app.js`: `onWorkers` | [time-in-a-job](../conformance/cases/time-in-a-job.json) |
-| An app has no `Intl`, and the `toLocale` methods throw | `apphost.js`, `job.js`: the wrappers | [no-intl](../conformance/cases/no-intl.json) |
+| A job imports `legible:time`, by name or as a namespace, and gets the answers a request does | `legible-app.js`: `onWorkers` | [time-in-a-job](../conformance/cases/time-in-a-job.json) |
+| An app has no `Intl` and no `Temporal`, and the `toLocale` methods throw | `apphost.js`, `job.js`: the wrappers | [no-intl](../conformance/cases/no-intl.json) |
 | An app that declares `typst` with a profile the runtime doesn't claim is refused at deploy, saying so, and never runs without its binding | `index.js`: `deployBundle` | [typst-unavailable](../conformance/cases/typst-unavailable.json) |
 | An app that declares `nativeApps` with a profile the runtime doesn't claim is refused at deploy, saying so | `manifest.js`: `validateManifest` | [native-apps-unavailable](../conformance/cases/native-apps-unavailable.json) |
 | An app calls out only with credentials its manifest names, and only once a signer has set them | `capabilities.js`: `Egress` | [egress-declared-credentials](../conformance/cases/egress-declared-credentials.json) |
