@@ -1019,7 +1019,7 @@ These hold whatever an app's code does.
 | Several statements give the last one's cursor; `rowsWritten` counts writes only; `kv.list`'s options apply together; a `transactionSync` inside another is a savepoint | the Durable Object runtime | [storage-details](../conformance/cases/storage-details.json) |
 | An SQL cursor gives rows as objects, one row, raw arrays, column names and rows written | the Durable Object runtime | [storage-cursor](../conformance/cases/storage-cursor.json) |
 | An app's SQL can't control transactions, attach other databases, vacuum, load extensions or change the database's settings | the Durable Object runtime's SQL authorizer | [storage-sql-refused](../conformance/cases/storage-sql-refused.json) |
-| An app's SQL can't write the database's schema table, or the tables SQLite keeps for a virtual table (an FTS5 index's, where the runtime has FTS5): it changes them only through DDL and the virtual table | the Durable Object runtime: SQLite's defensive mode | [storage-sql-schema](../conformance/cases/storage-sql-schema.json) |
+| An app's SQL can't write the database's schema table, or the tables SQLite keeps for a virtual table (an FTS5 index's, where the runtime has FTS5): it changes them only through DDL and the virtual table | the schema table: the Durable Object runtime (celld). A virtual table's tables: SQLite's defensive mode, which celld doesn't set yet, so the reference runtime fails that half of the case (§ Known gaps) | [storage-sql-schema](../conformance/cases/storage-sql-schema.json) |
 | `blockConcurrencyWhile` in the constructor settles before any request reaches the app | the Durable Object runtime | [storage-block-concurrency](../conformance/cases/storage-block-concurrency.json) |
 | While one request to an app awaits, another may run; between two writes with no `await` between them, none does | the Durable Object runtime (celld) | [requests-interleave-at-await](../conformance/cases/requests-interleave-at-await.json), [writes-without-await-together](../conformance/cases/writes-without-await-together.json) |
 | The CPU limit counts time spent running the app's code, not time spent waiting | celld's `limits.cpuMs` | [cpu-time-not-waiting](../conformance/cases/cpu-time-not-waiting.json) |
@@ -1089,6 +1089,11 @@ What the runtime doesn't guarantee yet, said as plainly as what it does:
   may rely on: celld's are per process, not per app. A runtime that stops
   one app at its own limit claims
   [`memory-limit/1`](runtime-profiles.md#memory-limit1).
+- **Writes to a virtual table's own tables on celld.** The reference
+  runtime's SQLite isn't in defensive mode, which is set where the database
+  is opened, in celld and not in the platform: an app there can write its
+  own FTS5 index's tables, and `storage-sql-schema` fails on that half. The
+  Rust runtime refuses them.
 - **WebSockets beyond the handshake and `webSocketMessage`:** binary
   messages, `webSocketClose` and `webSocketError`, and what happens to open
   sockets at a new version aren't cases yet. On celld, a socket stays open
