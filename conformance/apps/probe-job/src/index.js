@@ -3,6 +3,7 @@
 // STATE, which App reads back. App also exercises STATE itself. It uses only
 // the app contract (docs/app-contract.md).
 import { LegibleApp } from "legible:app";
+import { utcOffset } from "legible:time";
 
 const json = (v) => Response.json(v);
 const outcome = async (f) => {
@@ -33,6 +34,9 @@ export class App extends LegibleApp {
       // What the last job saw, as it kept it in STATE.
       case "/job":
         return json(await S.get("job"));
+      // What legible:time answered the last job.
+      case "/time/job":
+        return json(await S.get("time"));
       // The platform's record of the schedule, as SCHEDULE gives it.
       case "/schedule":
         return json(await this.env.SCHEDULE.status());
@@ -67,6 +71,7 @@ export default {
   async scheduled(info, env) {
     const seen = { args: arguments.length, info: Object.keys(info).sort(), env: Object.keys(env).sort(), started: true };
     await env.STATE.put("job", seen);
+    await env.STATE.put("time", { offset: utcOffset("America/New_York", 1793512800) });
     // Run code without awaiting, so a request answered meanwhile shows the
     // job isn't in the app's instance.
     const n = (await env.STATE.get("spin")) ?? 0;

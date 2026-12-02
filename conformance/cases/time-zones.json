@@ -1,0 +1,222 @@
+{
+  "id": "time-zones",
+  "title": "utcOffset takes UTC or a zone in the tz database by its own name, links included, and refuses anything else with a RangeError",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=UTC&at=1796094000",
+      "says": "UTC is a zone: 0",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": 0
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2FLos_Angeles&at=1796094000",
+      "says": "America/Los_Angeles is a zone: -28800",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -28800
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=Asia%2FKolkata&at=1796094000",
+      "says": "Asia/Kolkata is a zone: 19800",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": 19800
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=Europe%2FLondon&at=1796094000",
+      "says": "Europe/London is a zone: 0",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": 0
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=Etc%2FGMT%2B8&at=1796094000",
+      "says": "Etc/GMT+8 is a zone: -28800",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -28800
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2FArgentina%2FBuenos_Aires&at=1796094000",
+      "says": "America/Argentina/Buenos_Aires is a zone: -10800",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -10800
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=US%2FPacific&at=1796094000",
+      "says": "US/Pacific is a zone: -28800",
+      "expect": {
+        "status": 200,
+        "json": {
+          "offset": -28800
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?at=1796094000",
+      "says": "no zone is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=&at=1796094000",
+      "says": "\"\" is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=PST&at=1796094000",
+      "says": "\"PST\" is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=GMT&at=1796094000",
+      "says": "\"GMT\" is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=utc&at=1796094000",
+      "says": "\"utc\" is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=Z&at=1796094000",
+      "says": "\"Z\" is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=%2B08%3A00&at=1796094000",
+      "says": "\"+08:00\" is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=-0800&at=1796094000",
+      "says": "\"-0800\" is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=UTC%2B8&at=1796094000",
+      "says": "\"UTC+8\" is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=Mars%2FOlympus_Mons&at=1796094000",
+      "says": "\"Mars/Olympus_Mons\" is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=america%2Flos_angeles&at=1796094000",
+      "says": "\"america/los_angeles\" is refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
+    }
+  ]
+}

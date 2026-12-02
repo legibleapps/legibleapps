@@ -1,0 +1,18 @@
+{
+  "id": "time-tzdb-version",
+  "title": "tzdbVersion names the tz database a runtime holds, such as 2026f, or is null where the runtime can't tell",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/version",
+      "says": "a release name or null",
+      "expect": {
+        "status": 200,
+        "json": {
+          "form": true
+        }
+      }
+    }
+  ]
+}
