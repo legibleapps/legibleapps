@@ -1,0 +1,144 @@
+{
+  "$id": "https://legiblerecords.org/schemas/org.legiblerecords.software.release/v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One release of a piece of software - which product, its version for people and its order among the product's releases, the artifact released, and what it was built from. It travels in a bundle with its attachments, and the bundle's signature says who released it.",
+  "examples": [
+    {
+      "$type": "org.legiblerecords.software.release",
+      "artifact": {
+        "media_type": "application/vnd.legibleapps.app+json",
+        "name": "bundle.json",
+        "sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+      },
+      "code": {
+        "commit": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b",
+        "repository": "https://github.com/acme/policies"
+      },
+      "id": "policies",
+      "platform": {
+        "contract": 2,
+        "name": "legible-app"
+      },
+      "product": "policies",
+      "release": "1.4",
+      "sequence": 7,
+      "version": 1
+    }
+  ],
+  "properties": {
+    "$type": {
+      "const": "org.legiblerecords.software.release"
+    },
+    "artifact": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/attachment",
+      "description": "The file released, such as a Legible app's bundle.json."
+    },
+    "code": {
+      "description": "The source the artifact was built from.",
+      "properties": {
+        "commit": {
+          "description": "The commit, by its hash, never a branch or tag.",
+          "pattern": "^[0-9a-f]{7,64}$",
+          "type": "string"
+        },
+        "repository": {
+          "description": "Where the source is, such as https://github.com/acme/policies.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "commit",
+        "repository"
+      ],
+      "type": "object"
+    },
+    "fixtures": {
+      "description": "Example data released with the software, each an attachment with the name the software knows it by.",
+      "items": {
+        "properties": {
+          "fixture": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug",
+            "description": "The fixture's name, such as small."
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The file's name for people.",
+            "type": "string"
+          },
+          "sha256": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/sha256"
+          }
+        },
+        "required": [
+          "fixture",
+          "media_type",
+          "name",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "id": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug",
+      "description": "The record's key. A producer chooses it; the product's id, as Legible Apps uses, makes a bundle hold at most one release of each product."
+    },
+    "notes": {
+      "description": "The release notes, in Markdown.",
+      "type": "string"
+    },
+    "platform": {
+      "description": "What runs the software, for software released to one, such as a Legible app's host.",
+      "properties": {
+        "contract": {
+          "description": "The version of the platform's contract the software was written for.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "name": {
+          "description": "The platform, such as legible-app.",
+          "pattern": "^[a-z0-9][a-z0-9.-]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "product": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug",
+      "description": "The software's id, the same in every release of it."
+    },
+    "release": {
+      "description": "The release's version for people, such as 1.4 or 2026.12.",
+      "maxLength": 64,
+      "type": "string"
+    },
+    "sbom": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/attachment",
+      "description": "A software bill of materials for the artifact, such as CycloneDX JSON (application/vnd.cyclonedx+json)."
+    },
+    "sequence": {
+      "description": "The release's place among the product's releases. Each is higher than every earlier one; a reader that holds a release refuses one whose sequence isn't higher.",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "$type",
+    "version",
+    "artifact",
+    "id",
+    "product",
+    "release",
+    "sequence"
+  ],
+  "title": "software-release",
+  "type": "object"
+}

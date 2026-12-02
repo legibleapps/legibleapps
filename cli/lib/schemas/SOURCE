@@ -1,0 +1,3 @@
+Copied from https://github.com/legiblerecords/spec, schemas/, at commit e6f82fb
+(main, legiblerecords/spec#32): the software-release type a release carries,
+and the common definitions it refers to. Update them together with the spec.
