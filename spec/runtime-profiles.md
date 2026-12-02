@@ -476,7 +476,8 @@ Everything a native app sends goes to the app's own hostname, under
 It needs the adapter's `install`, `enableNativeApps`, `disableNativeApps`,
 `enrollmentToken`, `revokeEnrollmentToken` and `revokeNativeApp`
 (conformance/README.md, § An adapter): what a signer of the host does, in
-whatever way the runtime has them do it.
+whatever way the runtime has them do it. And its `signOutEverywhere`: what
+a person does when they sign out.
 
 ### Parameters
 
@@ -523,7 +524,7 @@ of a refusal are the runtime's own.
 | Request | Answer |
 |---|---|
 | `GET /_legible/native/enroll?state=&challenge=&port=&label=` (or `paste=1` in place of `port`) | For a person signed in at the app (a `GET` from nobody is redirected to sign in, as any is), at its audience tier or above: a page asking them to confirm that they want the native app called `label` enrolled with this app as themselves, with a form whose `action` is `/_legible/native/enroll`. `state` is 16 to 64 characters of `A-Za-z0-9_-`; `challenge` the PKCE `S256` challenge (RFC 7636) of a verifier only the native app knows, 43 characters; `port` a port from 1024, where the native app listens on `127.0.0.1`; `label` at most 100 characters. Any of them wrong: `400` |
-| `POST /_legible/native/enroll` | The form, URL-encoded, from the app's own origin (another origin: `403`): a `302` to `http://127.0.0.1:<port>/callback?state=<state>&code=<code>`, or with `paste=1`, a page showing the code for the person to paste. The code works once, within 60 seconds, and only with its verifier |
+| `POST /_legible/native/enroll` | The form, URL-encoded, from the app's own origin (another origin: `403`; nobody signed in, or a session that signing out ended: `401`): a `302` to `http://127.0.0.1:<port>/callback?state=<state>&code=<code>`, or with `paste=1`, a page showing the code for the person to paste. The code works once, within 60 seconds, and only with its verifier |
 | `POST /_legible/native/code`, JSON `{ code, verifier, publicKey, proof }` | `201` and `{ id }`: the native app is enrolled, `via` `person`, as the person who confirmed, with the label they were shown. A code spent, expired or not this app's, or a verifier that isn't the challenge's: `400`. A bad proof or key: `400` |
 | `POST /_legible/native/token`, JSON `{ token, publicKey, label, proof }` | `201` and `{ id }`: the native app is enrolled, `via` `token`, with the token's label and the one it gave (at most 100 characters). A token unknown, revoked or another app's: `401`. A bad proof or key: `400` |
 | `DELETE /_legible/native/self`, signed | `204`: the native app that signed it is revoked. A program that is uninstalled, or leaves, sends it |
@@ -571,6 +572,7 @@ used; over the limit is `429`.
 | Native apps are off for an app until a signer turns them on: no enrollment route answers and no signed request reaches it. Turned off, the native apps enrolled stay enrolled and are refused; turned on again, they are let back in | [native-apps-off-until-enabled](../conformance/cases/native-apps-off-until-enabled.json) |
 | An enrollment token a signer made for the app enrolls a key with a proof, at once, as `via` `token` with its label. A token revoked or made for another app is refused, and so is an enrollment without a good proof, or of a key already enrolled; revoking a token leaves the native apps it enrolled | [native-apps-enroll-token](../conformance/cases/native-apps-enroll-token.json) |
 | A person signed in at the app enrolls a native app by confirming it, only from the app's own pages: the code works once, only with its verifier and a proof, and the native app is enrolled as that person | [native-apps-enroll-person](../conformance/cases/native-apps-enroll-person.json) |
+| A session that signing out ended (app contract § A request) enrolls nothing: its enrollment page is a redirect to sign in, and its confirmation is refused with `401` and no code | [native-apps-enroll-signed-out](../conformance/cases/native-apps-enroll-signed-out.json) |
 | An app's `enroll` decides the ways: one without `person` answers no enrollment page, and one without `token` takes no token | [native-apps-enroll-ways](../conformance/cases/native-apps-enroll-ways.json) |
 | A request is let in only with a signature in the profile's form that verifies with the native app's key, for this app's hostname, over its body, made within 300 seconds, and never seen before; an unknown key gets `401` | [native-apps-signatures](../conformance/cases/native-apps-signatures.json) |
 | A signed request from a browser, with an `Origin` or a cookie, is refused | [native-apps-signatures](../conformance/cases/native-apps-signatures.json) |

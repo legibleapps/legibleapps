@@ -1,0 +1,112 @@
+{
+  "id": "sign-out-ends-sessions",
+  "title": "Signing out at the host ends every session the person had, at the host and at every app, and nobody else's",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/echo",
+      "says": "alice is signed in at one app",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "path": "/api/hello",
+      "says": "and at another",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "path": "/echo",
+      "says": "and so is sam",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "action": "exchangeSession",
+      "who": "alice",
+      "app": "probe",
+      "says": "her session at the host gets her one at an app",
+      "expect": {
+        "session": true
+      }
+    },
+    {
+      "action": "signOutEverywhere",
+      "who": "alice",
+      "says": "alice signs out at the host"
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "priorSession": true,
+      "path": "/echo",
+      "says": "the session she had at the app is nobody's: a page load is sent to sign in",
+      "expect": {
+        "status": 302,
+        "headerStartsWith": {
+          "location": "{host}/"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "priorSession": true,
+      "method": "POST",
+      "path": "/echo",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "and anything else is refused",
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "app": "probe-files",
+      "as": "alice",
+      "priorSession": true,
+      "path": "/api/hello",
+      "says": "so is the one she had at the other app, where she never signed out",
+      "expect": {
+        "status": 302
+      }
+    },
+    {
+      "action": "exchangeSession",
+      "who": "alice",
+      "priorSession": true,
+      "app": "probe",
+      "says": "the session she had at the host gets her none at an app",
+      "expect": {
+        "session": false
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "path": "/echo",
+      "says": "sam's session is untouched",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/echo",
+      "says": "and alice signs in again, with a new session",
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}

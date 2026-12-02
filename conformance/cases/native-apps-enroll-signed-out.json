@@ -1,0 +1,118 @@
+{
+  "id": "native-apps-enroll-signed-out",
+  "title": "A session that signing out ended enrolls no native app",
+  "requires": [
+    "native-apps/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-out",
+      "version": 1,
+      "says": "the native-apps probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-out",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "app": "na-out",
+      "as": "alice",
+      "path": "/_legible/native/enroll?state=state-0123456789ab&challenge={challenge:kai}&port=48123&label=Kai",
+      "says": "a signed-in person is asked to confirm",
+      "expect": {
+        "status": 200
+      },
+      "saveForm": {
+        "form": "/_legible/native/enroll"
+      }
+    },
+    {
+      "action": "signOutEverywhere",
+      "who": "alice",
+      "says": "then signs out at the host"
+    },
+    {
+      "app": "na-out",
+      "as": "alice",
+      "priorSession": true,
+      "path": "/_legible/native/enroll?state=state-0123456789ab&challenge={challenge:kai}&port=48123&label=Kai",
+      "says": "the session she had is sent to sign in, not asked to confirm",
+      "expect": {
+        "status": 302,
+        "headerStartsWith": {
+          "location": "{host}/"
+        }
+      }
+    },
+    {
+      "app": "na-out",
+      "as": "alice",
+      "priorSession": true,
+      "method": "POST",
+      "path": "/_legible/native/enroll",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:form}",
+      "says": "and its confirmation is refused: no code",
+      "expect": {
+        "status": 401,
+        "headersAbsent": [
+          "location"
+        ]
+      }
+    },
+    {
+      "app": "na-out",
+      "as": "alice",
+      "path": "/_legible/native/enroll?state=state-0123456789ab&challenge={challenge:kai}&port=48123&label=Kai",
+      "says": "signed in again, she is asked to confirm",
+      "expect": {
+        "status": 200
+      },
+      "saveForm": {
+        "form2": "/_legible/native/enroll"
+      }
+    },
+    {
+      "app": "na-out",
+      "as": "alice",
+      "method": "POST",
+      "path": "/_legible/native/enroll",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:form2}",
+      "says": "and her confirmation gives a code",
+      "expect": {
+        "status": 302,
+        "headerStartsWith": {
+          "location": "http://127.0.0.1:48123/callback?state=state-0123456789ab&code="
+        }
+      },
+      "saveQuery": {
+        "code": "code"
+      }
+    },
+    {
+      "app": "na-out",
+      "enroll": {
+        "key": "kai",
+        "via": "code",
+        "with": "{var:code}"
+      },
+      "says": "which enrolls the native app",
+      "expect": {
+        "status": 201
+      }
+    }
+  ]
+}

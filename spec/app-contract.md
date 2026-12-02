@@ -92,8 +92,7 @@ An app is a bundle: one ES module, its manifest, and optionally static files.
 An app is at the root of its own hostname, `<id>.<host's hostname>`. The
 runtime answers four kinds of path there itself: `/_legible/session`, which
 finishes signing a person in; `/auth/logout`, a `GET` that ends the person's
-session at this app and then at the host (their sessions at other apps
-last until they expire); for an app that declares `nativeApps`, the
+session at this app and sends them to the host's own sign-out (below); for an app that declares `nativeApps`, the
 paths under `/_legible/native/` that enroll native apps (§ Native apps);
 and `/favicon.ico`, which for a person's `GET` or `HEAD` answers with the
 app's own `favicon.ico` from its files if it has one, else its `icon` (a
@@ -116,6 +115,14 @@ the reference runtime, the grant an app's hostname exchanges for a
 session lasts a minute, and a session at an app lasts at most twelve hours,
 and never longer than the person's session at the host. `/auth/logout`
 answers with a redirect to the host's own sign-out.
+
+**Signing out** at the host ends every session the person had: at the
+host and at every app, in whichever browser holds it. A session made before
+the sign-out opens nothing after it: at an app it is nobody's (a `GET` or
+`HEAD` is sent to sign in, anything else gets `401`), and the host gives no
+app a session for it. Nobody else's session is touched, and the person signs
+in again as anyone does, with new sessions. How the host asks (its page, and
+that a link on another site can't sign anyone out) is the runtime's own.
 
 **Who reaches an app,** checked in this order, for a request that carries
 no `Signature-Input` or `Signature` header. One that carries either is a
@@ -183,7 +190,14 @@ or around the runtime's handling of it throws:
 - `load_extension`;
 - a `PRAGMA` that changes a setting of the database (such as
   `journal_mode` or `user_version`). Reading the schema (`table_list`,
-  `table_info`) is allowed, as is `foreign_keys`.
+  `table_info`) is allowed, as is `foreign_keys`;
+- a write to the schema table (`sqlite_master`, under any of its names),
+  whether or not the app asked for `writable_schema`: an app changes its
+  schema with `CREATE`, `ALTER` and `DROP`;
+- a write to a table SQLite keeps for a virtual table (an FTS5 index's
+  `<name>_data`, `_idx`, `_content`, `_docsize` and `_config`): an app
+  changes an index only through the virtual table itself. Reading them is
+  allowed. (Whether a runtime's SQLite has FTS5 at all is its own.)
 
 Tables whose names start with `_cf_` are the runtime's (the key-value store
 lives in one). An app neither reads nor writes them.
@@ -1005,6 +1019,7 @@ These hold whatever an app's code does.
 | Several statements give the last one's cursor; `rowsWritten` counts writes only; `kv.list`'s options apply together; a `transactionSync` inside another is a savepoint | the Durable Object runtime | [storage-details](../conformance/cases/storage-details.json) |
 | An SQL cursor gives rows as objects, one row, raw arrays, column names and rows written | the Durable Object runtime | [storage-cursor](../conformance/cases/storage-cursor.json) |
 | An app's SQL can't control transactions, attach other databases, vacuum, load extensions or change the database's settings | the Durable Object runtime's SQL authorizer | [storage-sql-refused](../conformance/cases/storage-sql-refused.json) |
+| An app's SQL can't write the database's schema table, or the tables SQLite keeps for a virtual table (an FTS5 index's, where the runtime has FTS5): it changes them only through DDL and the virtual table | the Durable Object runtime: SQLite's defensive mode | [storage-sql-schema](../conformance/cases/storage-sql-schema.json) |
 | `blockConcurrencyWhile` in the constructor settles before any request reaches the app | the Durable Object runtime | [storage-block-concurrency](../conformance/cases/storage-block-concurrency.json) |
 | While one request to an app awaits, another may run; between two writes with no `await` between them, none does | the Durable Object runtime (celld) | [requests-interleave-at-await](../conformance/cases/requests-interleave-at-await.json), [writes-without-await-together](../conformance/cases/writes-without-await-together.json) |
 | The CPU limit counts time spent running the app's code, not time spent waiting | celld's `limits.cpuMs` | [cpu-time-not-waiting](../conformance/cases/cpu-time-not-waiting.json) |
@@ -1039,6 +1054,7 @@ These hold whatever an app's code does.
 | A WebSocket to an app opens only from that app's own pages | `index.js`: an upgrade is checked like a write | [websocket-same-origin](../conformance/cases/websocket-same-origin.json) |
 | Nobody reaches an app without signing in at it | `index.js`, `auth.js`: the app session exchange | [sign-in-required](../conformance/cases/sign-in-required.json) |
 | A session at one app, or at the host, is not a session at another app | `auth.js`: a cookie per hostname | [session-per-app](../conformance/cases/session-per-app.json) |
+| Signing out at the host ends every session the person had, at the host and at every app: one made before it opens nothing after, and nobody else's is touched | `auth.js`: a person's sign-out time, checked wherever a session is opened | [sign-out-ends-sessions](../conformance/cases/sign-out-ends-sessions.json) |
 | Everything under an app's hostname is the app's but `/_legible/session`, `/auth/logout`, `/_legible/native/` and `/favicon.ico` (a person's `GET` or `HEAD`), which the runtime answers: the host's API and its sign-in pages aren't there | `index.js`: routing by hostname | [app-owns-its-hostname](../conformance/cases/app-owns-its-hostname.json) |
 | A hostname whose label is no installed app's gets `404` | `index.js`: routing by hostname | [unknown-app-label](../conformance/cases/unknown-app-label.json) |
 | `/favicon.ico` on an app's hostname is the app's icon: its own `favicon.ico`, else its `icon`, else the host's image; an icon that can't be used is ignored, never refused | outposts `platform/src/index.js` (`appHostResponse`, `faviconResponse`) and `platform/src/icons.js` (`iconImage`) | [favicon-generated](../conformance/cases/favicon-generated.json), [favicon-icon](../conformance/cases/favicon-icon.json), [favicon-emoji](../conformance/cases/favicon-emoji.json), [favicon-own-file](../conformance/cases/favicon-own-file.json), [icon-emoji-only-one](../conformance/cases/icon-emoji-only-one.json), [icon-ignored-when-bad](../conformance/cases/icon-ignored-when-bad.json) |
@@ -1099,6 +1115,12 @@ What the runtime doesn't guarantee yet, said as plainly as what it does:
   the `toLocale` methods were celld's, never the contract's (the Workers API
   an app may use is a known gap, below), and an engine without them gave
   other answers. § Time now says an app has none.
+- **Nor does a security correction to signing out:** § A request said a
+  person's sessions at other apps lasted until they expired, so signing out
+  left them open. No app could rely on that (an app never sees a session),
+  and nobody signing out meant it. Signing out at the host now ends every
+  session the person had. This corrects the earlier wording; the version
+  stays 2.
 - Each change comes with its cases, run against the code before the change
   to see them fail.
 
