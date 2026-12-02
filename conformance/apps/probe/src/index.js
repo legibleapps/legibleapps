@@ -327,6 +327,53 @@ export class App extends LegibleApp {
         return Response.json({ refused, tableInfo: outcome(() => sql.exec("PRAGMA table_info(ok_table)").toArray().length).value });
       }
 
+      // The schema is SQLite's, and so are a virtual table's own tables (an
+      // FTS5 index keeps five): the app changes either only through DDL and
+      // the virtual table. A runtime's SQLite may have no FTS5, and then
+      // there are no such tables to write: `shadowTables` says so.
+      case "/storage/sql-schema": {
+        const sql = this.ctx.storage.sql;
+        sql.exec("CREATE TABLE IF NOT EXISTS schema_kept (k INTEGER)");
+        // Asked for or not, the schema stays closed: this may throw or do nothing.
+        outcome(() => sql.exec("PRAGMA writable_schema = ON").toArray());
+        const refusedAll = (tries) => Object.fromEntries(Object.entries(tries).map(([k, q]) => [k, !outcome(() => sql.exec(q).toArray()).ok]));
+        const schema = refusedAll({
+          insert: "INSERT INTO sqlite_master (type, name, tbl_name, rootpage, sql) VALUES ('table', 'schema_forged', 'schema_forged', 0, 'CREATE TABLE schema_forged (k)')",
+          update: "UPDATE sqlite_master SET sql = 'CREATE TABLE schema_kept (k INTEGER, forged)' WHERE name = 'schema_kept'",
+          delete: "DELETE FROM sqlite_master WHERE name = 'schema_kept'",
+        });
+        // A fresh index each time, so a write that got through can't spoil the next run.
+        const made = outcome(() => {
+          sql.exec("DROP TABLE IF EXISTS shadow_fts");
+          sql.exec("CREATE VIRTUAL TABLE shadow_fts USING fts5(body)");
+          sql.exec("INSERT INTO shadow_fts (body) VALUES ('conformance probe')");
+        });
+        let shadowTables = "no FTS5 here";
+        if (made.ok) {
+          const refused = refusedAll({
+            insert: "INSERT INTO shadow_fts_data (id, block) VALUES (99999, x'00')",
+            update: "UPDATE shadow_fts_data SET block = x'00'",
+            delete: "DELETE FROM shadow_fts_data",
+            content: "UPDATE shadow_fts_content SET c0 = 'changed underneath'",
+            config: "INSERT OR REPLACE INTO shadow_fts_config (k, v) VALUES ('version', 0)",
+          });
+          const written = Object.keys(refused).filter((k) => !refused[k]);
+          // Reading them is no write, and the index still answers.
+          const readable = outcome(() => sql.exec("SELECT count(*) AS n FROM shadow_fts_data").one().n > 0).value === true;
+          const found = outcome(() => sql.exec("SELECT body FROM shadow_fts WHERE shadow_fts MATCH 'probe'").toArray().length).value;
+          shadowTables = written.length ? `written: ${written.join(", ")}`
+            : !readable ? "refused, but not readable"
+            : found !== 1 ? `refused, but the index finds ${found}`
+            : "refused";
+        }
+        return Response.json({
+          schema,
+          kept: outcome(() => sql.exec("PRAGMA table_info(schema_kept)").toArray().length).value,
+          forged: outcome(() => sql.exec("SELECT count(*) AS n FROM sqlite_master WHERE name = 'schema_forged'").one().n).value,
+          shadowTables,
+        });
+      }
+
       // What the contract settles beyond the basics: the cursor of several
       // statements, rowsWritten of a read, list options together, and a
       // transaction inside a transaction.

@@ -1,0 +1,45 @@
+{
+  "id": "storage-sql-schema",
+  "title": "An app's SQL can't write the database's schema table, or the tables SQLite keeps for a virtual table",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/storage/sql-schema",
+      "says": "sqlite_master refuses every write, even with writable_schema asked for, and the schema is as it was",
+      "expect": {
+        "status": 200,
+        "json": {
+          "schema": {
+            "insert": true,
+            "update": true,
+            "delete": true
+          },
+          "kept": 1,
+          "forged": 0
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/storage/sql-schema",
+      "says": "an FTS5 index's own tables refuse every write, can be read, and the index still answers; a runtime whose SQLite has no FTS5 has none to write",
+      "expect": {
+        "status": 200,
+        "either": [
+          {
+            "json": {
+              "shadowTables": "refused"
+            }
+          },
+          {
+            "json": {
+              "shadowTables": "no FTS5 here"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

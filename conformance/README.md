@@ -17,6 +17,11 @@ guarantee the contract marks *not yet a case* is reported as a TODO, so a
 run says what it doesn't cover; a case whose actions the adapter can't do is
 reported as skipped, not passed.
 
+A case the adapter declares a known gap of its runtime (`knownGaps`, §
+An adapter) still runs: failing, it is reported as a TODO that says why,
+and passing, as a failure, so a gap is never counted as a pass and never
+outlives its fix.
+
 A guarantee of a claimed profile marked `*by review*` (one no case can see
 from outside) is reported as `by review: <profile>: <guarantee>`, skipped,
 never passed.
@@ -32,7 +37,7 @@ fails rather than being skipped.
 | Path | What it is |
 |---|---|
 | `cases/<id>.json` | One case per file, named for its id |
-| `apps/probe` | A staff app with no files and a daily job: it serves a page with a form, reports what reached it, answers `legible:time`'s calls one at a time and says what it finds of `Intl`, tries what the runtime must refuse, hands out and keeps its own actor token, keeps records by key, accepts WebSockets, waits on another request or a timer, runs past its CPU limit, and exercises its storage (key-value, transactions, the SQL cursor, refused SQL, `blockConcurrencyWhile` waiting on a call to the runtime) |
+| `apps/probe` | A staff app with no files and a daily job: it serves a page with a form, reports what reached it, answers `legible:time`'s calls one at a time and says what it finds of `Intl`, tries what the runtime must refuse, hands out and keeps its own actor token, keeps records by key, accepts WebSockets, waits on another request or a timer, runs past its CPU limit, and exercises its storage (key-value, transactions, the SQL cursor, refused SQL, writes to the schema table and to an FTS5 index's own tables, `blockConcurrencyWhile` waiting on a call to the runtime) |
 | `apps/probe-files` | A staff app with static files, for the policies an app with files gets; it also tries to sign with a token it's given |
 | `apps/probe-icon` | Never installed at start: the icon cases install it, each under an id of its own with an `icon` of its own (it has none). Its files are a page, `icon.svg` and `icon.png` (each 32×32, the SVG holding the text `probe-icon-svg`), and `big.svg`, over 64 KiB, holding `probe-big-svg`. It answers its fallback page |
 | `apps/probe-egress` | A staff app that declares one credential and streams of two types of its own, with their schemas: `observations` and `copies`, which several cases share, and one stream for each case that needs its own (`results`, `pages`, `written`, `w-refused`, `w-later` and the rest). It publishes through `replace` and through writers |
@@ -101,6 +106,7 @@ Steps run in order. Most are one request:
 | `app` | The app's id, whose hostname the request goes to. Absent: the host's own hostname |
 | `as` | Who makes it, signed in: `alice` (staff) or `sam` (signer). Absent: nobody |
 | `sessionAt` | Use the person's session at this other app instead (to show it isn't accepted) |
+| `priorSession` | `true`: use the session the person had there before the case's `signOutEverywhere` (to show it no longer opens). Without it, a step after the sign-out signs in again |
 | `method` | Default `GET` |
 | `path` | Path and query |
 | `headers` | Extra request headers. In a value, `{app}` is the app's origin, `{challenge:<key>}` the PKCE challenge of a native app key's verifier and `{nativeId:<key>}` the id it enrolled as (`native-apps/1`), `{host}` the host's, `{app:<id>}` another app's, `{param:<name>}` a parameter the runtime declared for a profile the case requires, and `{publicKey:<publisher>/<id>}` the public key of the runner's publisher key of that name (in `path` and `body` too) |
@@ -181,6 +187,8 @@ would, rather than answering a request:
 | `enrollmentToken` | `app`, `label`, `saveAs` | A signer creates an enrollment token for the app, with the label; the runner saves it under `saveAs` |
 | `revokeEnrollmentToken` | `app`, `token` | A signer revokes the token (placeholders filled) |
 | `revokeNativeApp` | `app`, `key` | A signer revokes the native app that key enrolled as |
+| `signOutEverywhere` | `who` | The person (`alice` or `sam`) signs out at the host. The runner keeps the sessions it held for them as their prior sessions, for `priorSession`, until the case ends, and signs them in again when a later step needs it |
+| `exchangeSession` | `who`, `app`, `priorSession`, `expect: { session }` | The person's session at the host (with `priorSession`, the one from before they signed out) is traded for one at the app, as signing in at an app does: `session` says whether the host gives one |
 | `crash` | | The runtime stops without warning, as a killed process does, and starts again on what it had stored (`durability/1`) |
 | `scanOffNode` | `find`, `absent` | The off-node copy (the adapter's `offNode()`): each of `find` is in it as the runtime reads it back (`plain`, the control), and none of `absent` is in its bytes or its objects' names (`raw`), as text, base64, base64url or hex (`offnode-encrypted/1`) |
 | `tamperOffNode` | `kind`, `app` | Someone with the bucket changes the off-node copy of `app`'s own database: `flip` one byte of its newest object, or `substitute` an older object's bytes for the newest's (`offnode-encrypted/1`). After the case, pass or fail, the runner calls the adapter's `recover()` |
@@ -253,6 +261,8 @@ runtime running with those apps installed, and returns the members below.
 | `url(app)` | The origin of an app's hostname, or of the host's for `null` |
 | `session(person, app)` | Signs `person` (`{ sub, name, tier }`) in, and returns the `Cookie` header a browser would then send to that app (or to the host, for `null`) |
 | `request(url, { method, headers, body })` | Makes one request (`body` a string, or bytes for a release), following no redirects, with the path exactly as the URL has it (`.` and `..` segments not resolved), and returns `{ status, headers, body }`, with header names in lowercase; an accepted WebSocket handshake is `101` |
+| `signOutEverywhere(person)` | *Optional.* The person signs out at the host, as its own sign-out page has them do it (the reference runtime: `POST /auth/logout` from the host's origin, with their session there). Sessions the adapter keeps for them are forgotten: the next `session` signs in again |
+| `appSession(hostCookie, app)` | *Optional.* The second half of `session`: trades a session at the host (its `Cookie` header, as `session(person, null)` gave it) for one at the app, without signing anyone in. Resolves to the app's `Cookie` header, or to `null` if the host gives none |
 | `runSchedule(app)` | *Optional.* Starts the app's job now. It resolves once the run has started, whether or not the run then succeeds: a case reads what the job did from the app |
 | `setCredential({ name, host, auth, token, clientId, clientSecret, tokenPath, appId, installationId, privateKey, allow, rate, apps })` | *Optional.* Sets an egress credential as a signer would, of any of the three kinds above |
 | `install(appDir, bundle)` | *Optional.* Deploys the app (its folder, and the same app built), and returns `{ installed, message }` |
@@ -269,6 +279,7 @@ runtime running with those apps installed, and returns the members below.
 | `browserSignIn(person)` | *Optional, for browser steps.* A URL that, opened in a browser, signs `person` in at the host |
 | `browserLaunchOptions` | *Optional.* Options for launching Chromium, such as how to reach the runtime's hostnames |
 | `profiles` | *Optional.* The [runtime profiles](../spec/runtime-profiles.md) the runtime claims, each with the parameters it declares: `{ "memory-limit/1": { memoryMb: 128 } }`. None, if absent. A claim of a profile that isn't defined, or without its parameters, fails the run |
+| `knownGaps` | *Optional.* The cases the runtime knowingly doesn't meet yet, each with why: `{ "storage-sql-schema": "celld's SQLite isn't in defensive mode" }`. Such a case still runs. While it fails it is reported as a todo, `known gap: <why>`, with what failed: not passed, and not a failure of the run. Once it passes it fails, until the adapter stops declaring it. A gap that names no case, or gives no reason, fails the run. It is for a guarantee the runtime's own documentation says it doesn't keep, never for a case that is merely inconvenient |
 | `stop()` | Stops the runtime and removes what it made |
 
 A case needing an optional member the adapter lacks is skipped. A runtime
