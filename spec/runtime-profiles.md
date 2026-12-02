@@ -91,7 +91,10 @@ stop at twice it is the memory limit and not the CPU limit.
 
 Who reached what on the host, kept by the host for the people whose
 data is on it: each person's requests to apps, the records they replaced or
-removed, their sign-ins, and every read of the log itself. An entry says who
+removed, their sign-ins, and every read of the log itself. A native app's
+requests ([`native-apps/1`](#native-apps1)) are not a person's, and this
+profile doesn't promise them; a runtime that claims both logs at least each
+enrollment and each refused request, as below. An entry says who
 and what, never what was in it: no record's contents, no query string, no
 request body, no cookie or credential.
 
@@ -121,11 +124,11 @@ Each entry has at least these fields, and may have more:
 | Field | Holds |
 |---|---|
 | `seq` | A whole number, larger for each new entry |
-| `kind` | `sign-in`, `sign-in-failed`, `sign-out`, `request`, `record`, `export`, `admin` or `note` |
-| `who` | The person: an object with at least their `sub`, and perhaps more of who they are (an `iss`, a `name`, a `tier`); `null` for nobody (a failed sign-in) |
+| `kind` | `sign-in`, `sign-in-failed`, `sign-out`, `request`, `record`, `export`, `admin` or `note`; and, on a runtime that claims `native-apps/1`, `enroll` (a native app enrolled), `enroll-failed` (an enrollment refused) and `native-refused` (a native app's request refused) |
+| `who` | The person: an object with at least their `sub`, and perhaps more of who they are (an `iss`, a `name`, a `tier`); `null` for nobody (a failed sign-in, a native app's request, an enrollment by token) |
 | `app` | The app's id, or `null` |
 | `method`, `path`, `status` | The request's method, its path without the query string, and the status it was answered with; `null` where there was no request of the person's (a record change is made by the app) |
-| `note` | For `record`, `replaced <type>:<key>` or `removed <type>:<key>`, the type without its version (`probe-note`); otherwise text the kind defines, or `null` |
+| `note` | For `record`, `replaced <type>:<key>` or `removed <type>:<key>`, the type without its version (`probe-note`); for `enroll`, the native app's id and how it enrolled (`na_… via token Jamf`); for `native-refused`, the native app's id if it gave a known one, and why; otherwise text the kind defines, or `null` |
 | `count`, `first_at`, `last_at` | How many times this entry happened, and when first and last (ISO 8601). A runtime may fold a repeated read (the same person, app, method, path and status) into one entry and count it, over a window of its own choosing; it never folds a write |
 
 An entry is in the export within five seconds of the request that made it
