@@ -303,6 +303,10 @@ function priorCookieFor(who, app) {
 // What the adapter says its runtime claims: { "<profile>": { <parameter>: n } }.
 const claimed = () => runtime.profiles ?? {};
 
+// The cases the adapter says its runtime knowingly doesn't meet yet:
+// { "<case id>": "<why>" }.
+const knownGaps = () => runtime.knownGaps ?? {};
+
 // "{param:<name>}" is a parameter the runtime declared for a profile the case
 // requires. A symbol, so no saved body can have its name.
 const PARAMS = Symbol("params");
@@ -833,6 +837,15 @@ test("the runtime's profiles", () => {
   }
 });
 
+// A known gap names a case and says why: a gap in nothing, or unexplained,
+// fails the run.
+test("the adapter's known gaps name cases, each with its reason", () => {
+  for (const [id, why] of Object.entries(knownGaps())) {
+    assert.ok(cases.some((c) => c.id === id), `knownGaps names "${id}", which is no case`);
+    assert.ok(typeof why === "string" && why.trim(), `knownGaps gives no reason for ${id}`);
+  }
+});
+
 // One line a profile, so the report says what the runtime claims.
 for (const [name, profile] of PROFILES) {
   test(`profile ${name}`, (t) => {
@@ -873,9 +886,22 @@ for (const c of cases) {
     if (tampers && typeof runtime.recover !== "function") return lacks("the adapter has no recover");
     const vars = { [PARAMS]: Object.assign({}, ...requires.map((r) => claimed()[r])), [ANSWERS]: [] };
     const running = new Map();
+    // A known gap (the adapter's knownGaps): the case still runs. Failing, it
+    // is reported as a todo with the adapter's reason, neither passed nor
+    // failed; passing, it fails, since the gap is closed and still declared.
+    const gap = knownGaps()[c.id];
     try {
-      for (const [n, step] of c.steps.entries()) await runStep(step, n, vars, running);
-      assert.equal(running.size, 0, `steps in the background never awaited: ${[...running.keys()].join(", ")}`);
+      try {
+        for (const [n, step] of c.steps.entries()) await runStep(step, n, vars, running);
+        assert.equal(running.size, 0, `steps in the background never awaited: ${[...running.keys()].join(", ")}`);
+      } catch (e) {
+        if (gap === undefined) throw e;
+        t.diagnostic(`known gap: ${gap}`);
+        t.diagnostic(String(e?.message ?? e).split("\n")[0].slice(0, 300));
+        t.todo(`known gap: ${gap}`);
+        throw e;
+      }
+      if (gap !== undefined) assert.fail(`the adapter declares ${c.id} a known gap (${gap}), and the case passes: take it out of knownGaps`);
     } finally {
       // A case's prior sessions are its own.
       priorSessions.clear();

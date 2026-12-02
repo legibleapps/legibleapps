@@ -17,6 +17,11 @@ guarantee the contract marks *not yet a case* is reported as a TODO, so a
 run says what it doesn't cover; a case whose actions the adapter can't do is
 reported as skipped, not passed.
 
+A case the adapter declares a known gap of its runtime (`knownGaps`, §
+An adapter) still runs: failing, it is reported as a TODO that says why,
+and passing, as a failure, so a gap is never counted as a pass and never
+outlives its fix.
+
 A guarantee of a claimed profile marked `*by review*` (one no case can see
 from outside) is reported as `by review: <profile>: <guarantee>`, skipped,
 never passed.
@@ -274,6 +279,7 @@ runtime running with those apps installed, and returns the members below.
 | `browserSignIn(person)` | *Optional, for browser steps.* A URL that, opened in a browser, signs `person` in at the host |
 | `browserLaunchOptions` | *Optional.* Options for launching Chromium, such as how to reach the runtime's hostnames |
 | `profiles` | *Optional.* The [runtime profiles](../spec/runtime-profiles.md) the runtime claims, each with the parameters it declares: `{ "memory-limit/1": { memoryMb: 128 } }`. None, if absent. A claim of a profile that isn't defined, or without its parameters, fails the run |
+| `knownGaps` | *Optional.* The cases the runtime knowingly doesn't meet yet, each with why: `{ "storage-sql-schema": "celld's SQLite isn't in defensive mode" }`. Such a case still runs. While it fails it is reported as a todo, `known gap: <why>`, with what failed: not passed, and not a failure of the run. Once it passes it fails, until the adapter stops declaring it. A gap that names no case, or gives no reason, fails the run. It is for a guarantee the runtime's own documentation says it doesn't keep, never for a case that is merely inconvenient |
 | `stop()` | Stops the runtime and removes what it made |
 
 A case needing an optional member the adapter lacks is skipped. A runtime
