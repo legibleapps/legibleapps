@@ -2,13 +2,14 @@
 //
 //   node conformance/release-damage.mjs unsigned APP_DIR OUT.zip
 //   node conformance/release-damage.mjs tamper|bad-sig|dup-manifest|dotdot|unlisted SIGNED.zip OUT.zip
-//   node conformance/release-damage.mjs no-sbom SIGNED.zip OUT.zip KEY.json
+//   node conformance/release-damage.mjs no-sbom|bad-record SIGNED.zip OUT.zip KEY.json
 //   node conformance/release-damage.mjs substitute SIGNED.zip OUT.zip OTHER-BUNDLE.json
 //
 // unsigned packs the app with no signature (packRelease without a key).
 // no-sbom repacks a release without its SBOM (the record's sbom and the
 // attachment dropped) and signs it again with the key: signed, so the only
-// thing wrong with it is the missing SBOM.
+// thing wrong with it is the missing SBOM. bad-record does the same with a
+// record whose release is longer than the type allows (65 characters).
 // tamper changes one byte of the bundle.json attachment after signing and
 // writes the zip again with the same names; substitute puts another build's
 // bundle.json, whole and consistent, in place of the one signed; bad-sig puts `not json` in place
@@ -21,13 +22,15 @@ import { Bundle, BundleBuilder, signBundle } from "@legiblerecords/legible";
 import { SCHEMA, packRelease } from "../cli/release.mjs";
 
 const [mode, input, out, other] = process.argv.slice(2);
-const MODES = ["unsigned", "tamper", "substitute", "bad-sig", "dup-manifest", "dotdot", "unlisted", "no-sbom"];
+const MODES = ["unsigned", "tamper", "substitute", "bad-sig", "dup-manifest", "dotdot", "unlisted", "no-sbom", "bad-record"];
 if (!out || !MODES.includes(mode)) throw new Error(`usage: release-damage.mjs ${MODES.join("|")} INPUT OUT.zip`);
 
 if (mode === "unsigned") {
   writeFileSync(out, await packRelease({ appDir: input, sequence: 1, release: "unsigned" }));
 } else if (mode === "no-sbom") {
-  writeFileSync(out, withoutSbom(readFileSync(input), readFileSync(other)));
+  writeFileSync(out, resigned(readFileSync(input), readFileSync(other), ({ sbom, ...record }) => [record, [`files/${sbom.sha256}`]]));
+} else if (mode === "bad-record") {
+  writeFileSync(out, resigned(readFileSync(input), readFileSync(other), (record) => [{ ...record, release: "x".repeat(65) }, []]));
 } else {
   const bytes = readFileSync(input);
   if (mode === "bad-sig") writeFileSync(out, tamper(bytes, null, new TextEncoder().encode("not json")));
@@ -47,13 +50,15 @@ if (mode === "unsigned") {
   }
 }
 
-function withoutSbom(bytes, secretKey) {
+// The release repacked with its record changed by change(record), which
+// returns the new record and the paths to leave out, and signed again.
+function resigned(bytes, secretKey, change) {
   const bundle = Bundle.open(bytes);
   const recordPath = bundle.paths().find((p) => p.startsWith("records/software-release/"));
-  const { sbom, ...record } = JSON.parse(Buffer.from(bundle.file(recordPath)));
+  const [record, drop] = change(JSON.parse(Buffer.from(bundle.file(recordPath))));
   const b = new BundleBuilder();
   b.add(`${record.product}.json`, new TextEncoder().encode(JSON.stringify(record)));
-  for (const p of bundle.paths()) if (p !== recordPath && p !== `files/${sbom.sha256}`) b.add(p.replace(/^files\//, ""), Buffer.from(bundle.file(p)));
+  for (const p of bundle.paths()) if (p !== recordPath && !drop.includes(p)) b.add(p.replace(/^files\//, ""), Buffer.from(bundle.file(p)));
   bundle.free();
   return signBundle(b.finish([SCHEMA]).zip(), secretKey);
 }

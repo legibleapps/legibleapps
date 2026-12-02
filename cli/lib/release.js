@@ -102,8 +102,6 @@ export function readRelease(bundle) {
   const record = parseJson(bundle.file(paths[0]), "the software-release record");
 
   if (record.$type !== RELEASE_TYPE || record.version !== 1) throw new Error(`not a ${RELEASE_TYPE} v1 record`);
-  const problem = releaseRecordProblem(record);
-  if (problem) throw new Error(`invalid release record: ${problem}`);
   if (record.id !== record.product) throw new Error(`id ${record.id} is not the product ${record.product}`);
 
   const platform = record.platform ?? {};
@@ -118,6 +116,9 @@ export function readRelease(bundle) {
   const id = bundleJson.manifest?.id;
   if (record.product !== id) throw new Error(`product ${record.product} is not the app's id ${id}`);
   if (!Number.isSafeInteger(record.sequence) || record.sequence < 1) throw new Error("sequence must be a positive integer");
+  // Then everything else the type says, after the checks above that say more.
+  const problem = releaseRecordProblem(record);
+  if (problem) throw new Error(`invalid release record: ${problem}`);
 
   const sbom = readSbom(record, bundle, have);
 
