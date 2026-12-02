@@ -11,11 +11,13 @@
   "files": [
     "*.mjs",
     "lib/*.js",
-    "LICENSE"
+    "LICENSE",
+    "lib/schemas/*/*.json"
   ],
   "dependencies": {
-    "@legiblerecords/legible": "0.4.0",
+    "@cfworker/json-schema": "^4.1.7",
     "@legibleapps/sdk": "0.0.0",
+    "@legiblerecords/legible": "0.4.0",
     "esbuild": "^0.25.0"
   }
 }

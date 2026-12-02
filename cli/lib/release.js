@@ -5,8 +5,14 @@
 // by a pinned publisher is checked elsewhere; this only reads and checks the
 // release itself.
 
-// Provisional: defined here, not (yet) in the Legible Records spec.
+import { Validator } from "@cfworker/json-schema";
+import COMMON_V1 from "./schemas/org.legiblerecords.common/v1.json" with { type: "json" };
+import RELEASE_V1 from "./schemas/org.legiblerecords.software.release/v1.json" with { type: "json" };
+
+// The release record's type, published by Legible Records (schemas/, copied
+// from legiblerecords/spec; see schemas/SOURCE).
 export const RELEASE_TYPE = "org.legiblerecords.software.release";
+export const RELEASE_SCHEMA = RELEASE_V1;
 // The app contract this host offers (legibleapps/spec/app-contract.md).
 export const CONTRACT = 2;
 
@@ -20,6 +26,25 @@ export const MAX_SBOM_COMPONENTS = 5000;
 // record is found by the type the manifest gives it, in any folder.
 const RECORD_PATH = /^records\/[^/]+\/[^/]+\.json$/;
 const dec = new TextDecoder();
+
+let releaseValidator;
+
+// What is wrong with a release record against its type's schema, as
+// "<pointer>: <message>" for the deepest failure, or null.
+export function releaseRecordProblem(record) {
+  if (!releaseValidator) {
+    releaseValidator = new Validator(RELEASE_V1, "2020-12", false);
+    releaseValidator.addSchema(COMMON_V1);
+  }
+  const result = releaseValidator.validate(record);
+  if (result.valid) return null;
+  // The deepest location is the field itself; shallower ones are the objects
+  // around it.
+  const pointerOf = (e) => e.instanceLocation.replace(/^#/, "");
+  const depth = (e) => (pointerOf(e) ? pointerOf(e).split("/").length : 0);
+  const leaf = result.errors.reduce((best, e) => (depth(e) > depth(best) ? e : best));
+  return `${pointerOf(leaf) || "/"}: ${leaf.error}`;
+}
 
 function parseJson(bytes, what) {
   let value;
@@ -91,6 +116,9 @@ export function readRelease(bundle) {
   const id = bundleJson.manifest?.id;
   if (record.product !== id) throw new Error(`product ${record.product} is not the app's id ${id}`);
   if (!Number.isSafeInteger(record.sequence) || record.sequence < 1) throw new Error("sequence must be a positive integer");
+  // Then everything else the type says, after the checks above that say more.
+  const problem = releaseRecordProblem(record);
+  if (problem) throw new Error(`invalid release record: ${problem}`);
 
   const sbom = readSbom(record, bundle, have);
 

@@ -19,7 +19,7 @@ import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { Bundle, BundleBuilder, parsePin, signBundle } from "@legiblerecords/legible";
-import { CONTRACT, RELEASE_TYPE } from "./lib/release.js";
+import { CONTRACT, RELEASE_SCHEMA, RELEASE_TYPE, releaseRecordProblem } from "./lib/release.js";
 import { buildApp, printWarnings } from "./build.mjs";
 import { loadFixture } from "./dev.mjs";
 import { formatAdvisories } from "./advisories.mjs";
@@ -33,12 +33,7 @@ const USAGE = `usage: legible-app release <appDir> --key KEY.json --sequence N -
        legible-app publish <appDir> --key KEY.json --url URL [--release TEXT] [--sequence N] [--notes FILE] [--source URL@COMMIT] [-o OUT.zip]`;
 
 // Just enough schema for the builder to file the record under records/software-release/.
-export const SCHEMA = {
-  $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: `https://example.test/${RELEASE_TYPE}/v1.json`,
-  title: "software-release", type: "object",
-  properties: { $type: { const: RELEASE_TYPE }, version: { const: 1 } },
-};
+export const SCHEMA = RELEASE_SCHEMA;
 // The manifest holds no time (the package stamps none), so packing the same
 // folder twice gives the same manifest.json.
 const sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -85,7 +80,7 @@ export function packFixtures(appDir, manifest) {
 }
 
 // The signed release's bytes. No secretKey leaves it unsigned (for tests).
-// source is "URL@COMMIT": the record's source refs, system git. say, if
+// source is "URL@COMMIT": the record's code, its repository and commit. say, if
 // given, is told what each fixture packed. contract is the app contract the
 // release says it needs: this one's by default (another only for tests).
 export async function packReleaseWithWarnings({ appDir, secretKey, sequence, release, notes, source, contract = CONTRACT, say = () => {} }) {
@@ -95,18 +90,22 @@ export async function packReleaseWithWarnings({ appDir, secretKey, sequence, rel
   const sbom = readFileSync(`${built.dir}/sbom.cdx.json`);
   const product = built.manifest.id;
   const fixtures = packFixtures(appDir, built.manifest);
-  const refs = source === undefined ? undefined : source.includes("@") ? [source.slice(0, source.lastIndexOf("@")), source.slice(source.lastIndexOf("@") + 1)] : [source];
+  const at = source === undefined ? -1 : source.lastIndexOf("@");
+  if (source !== undefined && at < 1) throw new Error("source must be URL@COMMIT");
+  const code = source === undefined ? undefined : { repository: source.slice(0, at), commit: source.slice(at + 1) };
   const record = {
     $type: RELEASE_TYPE, version: 1, id: product, product, release,
     sequence: Number(sequence), platform: { name: "legible-app", contract },
     artifact: { sha256: sha(bundleJson), name: "bundle.json", media_type: "application/vnd.legibleapps.app+json" },
     sbom: { sha256: sha(sbom), name: "sbom.cdx.json", media_type: SBOM_MEDIA_TYPE },
-    ...(refs ? { source: { system: "git", refs } } : {}),
+    ...(code ? { code } : {}),
     ...(fixtures.length ? {
       fixtures: fixtures.map((f) => ({ fixture: f.fixture, sha256: sha(f.bytes), name: `${f.fixture}.json`, media_type: FIXTURE_MEDIA_TYPE })),
     } : {}),
-    ...(notes !== undefined ? { body: notes } : {}),
+    ...(notes !== undefined ? { notes } : {}),
   };
+  const problem = releaseRecordProblem(record);
+  if (problem) throw new Error(`the release record is invalid: ${problem}`);
   const b = new BundleBuilder();
   b.add(`${product}.json`, new TextEncoder().encode(JSON.stringify(record)));
   b.add("bundle.json", bundleJson);

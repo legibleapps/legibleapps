@@ -274,9 +274,11 @@ said yes to exactly that, from that publisher.
 A release is a Legible Records bundle (`@legiblerecords/legible`) signed
 with the publisher's key, as the CLI's `release` packs one
 (`cli/release.mjs`): the app's bundle (the app contract's § The bundle and
-its hash) and its static files as attachments, and a `software-release`
-record naming the app (`product`), a whole-number `sequence` and the
-release's text. The record's `platform` is `{ "name": "legible-app",
+its hash) and its static files as attachments, and a software-release
+record, Legible Records' `org.legiblerecords.software.release` v1, naming
+the app (`product`), a whole-number `sequence` and the release's text,
+with where it was built from in `code` and its notes in `notes`. A runtime
+refuses a release whose record isn't valid against that type's schema. The record's `platform` is `{ "name": "legible-app",
 "contract": 2 }`, and a runtime refuses a release for another platform or
 contract, saying `needs app contract <n>`; its `artifact` is the bundle, with the media type
 `application/vnd.legibleapps.app+json`, and a fixture the release carries
