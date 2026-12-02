@@ -269,6 +269,9 @@ async function browserFor() {
 
 let runtime;
 const sessions = new Map();
+// The sessions a person had when they last signed out everywhere, by the same
+// key: what a step with `priorSession` sends, to show it no longer opens.
+const priorSessions = new Map();
 
 before(async () => {
   const adapter = await import(adapterPath);
@@ -287,6 +290,14 @@ async function cookieFor(who, app) {
     sessions.set(key, await runtime.session(person, app));
   }
   return sessions.get(key);
+}
+
+// The session a person had, at an app or the host, before they last signed
+// out everywhere in this case.
+function priorCookieFor(who, app) {
+  const key = `${who}@${app ?? ""}`;
+  if (!priorSessions.has(key)) throw new Error(`priorSession: ${who} had no session at ${app ?? "the host"} before signing out; a step before the sign-out makes one`);
+  return priorSessions.get(key);
 }
 
 // What the adapter says its runtime claims: { "<profile>": { <parameter>: n } }.
@@ -387,6 +398,35 @@ const ACTIONS = {
   // (node-loss/1). Sessions may be lost with it, so every later step signs
   // in again.
   loseNode: { method: "loseNode", run: async () => { await runtime.loseNode(); sessions.clear(); } },
+  // The person signs out at the host, as its own sign-out does: every
+  // session they had, at the host and at each app, is to stop opening. The
+  // runner keeps the ones it held as their prior sessions (`priorSession`),
+  // and forgets them as live ones, so a later step signs in again.
+  signOutEverywhere: {
+    method: "signOutEverywhere",
+    run: async (s) => {
+      const person = PEOPLE[s.who];
+      if (!person) throw new Error(`no person "${s.who}"; the cases know ${Object.keys(PEOPLE).join(", ")}`);
+      await runtime.signOutEverywhere(person);
+      for (const [key, cookie] of sessions) {
+        if (!key.startsWith(`${s.who}@`)) continue;
+        priorSessions.set(key, cookie);
+        sessions.delete(key);
+      }
+    },
+  },
+  // A session at the host, traded for one at an app, as signing in at the
+  // app does once the person is signed in at the host: `expect.session` says
+  // whether the host gives one. With `priorSession`, the host session is the
+  // one the person had before they signed out everywhere.
+  exchangeSession: {
+    method: "appSession",
+    run: async (s, at) => {
+      const host = s.priorSession ? priorCookieFor(s.who, null) : await cookieFor(s.who, null);
+      const got = await runtime.appSession(host, s.app);
+      assert.equal(Boolean(got), s.expect.session, `${at}: a session at ${s.app} from ${s.who}'s ${s.priorSession ? "prior " : ""}session at the host`);
+    },
+  },
   // What a signer does for native apps (native-apps/1).
   enableNativeApps: { method: "enableNativeApps", run: (s) => runtime.enableNativeApps(s.app) },
   disableNativeApps: { method: "disableNativeApps", run: (s) => runtime.disableNativeApps(s.app) },
@@ -702,7 +742,8 @@ async function runStep(step, n, vars, running) {
   }
   if (step.as) {
     try {
-      headers.cookie = await cookieFor(step.as, step.sessionAt ?? app);
+      // priorSession: the session they had there before signing out everywhere.
+      headers.cookie = step.priorSession ? priorCookieFor(step.as, step.sessionAt ?? app) : await cookieFor(step.as, step.sessionAt ?? app);
     } catch (e) {
       // mayFail: signing in at an app the runtime couldn't bring back is no
       // answer either.
@@ -836,6 +877,8 @@ for (const c of cases) {
       for (const [n, step] of c.steps.entries()) await runStep(step, n, vars, running);
       assert.equal(running.size, 0, `steps in the background never awaited: ${[...running.keys()].join(", ")}`);
     } finally {
+      // A case's prior sessions are its own.
+      priorSessions.clear();
       if (tampers) {
         await runtime.recover();
         sessions.clear();

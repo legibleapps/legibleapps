@@ -115,7 +115,11 @@ test("every case is well formed", () => {
         continue;
       }
       if (s.action !== undefined) {
-        assert.ok(["runSchedule", "setCredential", "install", "crash", "loseNode", "scanAtRest", "scanLogs", "scanAnswers", "scanOffNode", "tamperOffNode", "enableNativeApps", "disableNativeApps", "enrollmentToken", "revokeEnrollmentToken", "revokeNativeApp"].includes(s.action), `${f}: no action "${s.action}"`);
+        assert.ok(["runSchedule", "setCredential", "install", "crash", "loseNode", "scanAtRest", "scanLogs", "scanAnswers", "scanOffNode", "tamperOffNode", "enableNativeApps", "disableNativeApps", "enrollmentToken", "revokeEnrollmentToken", "revokeNativeApp", "signOutEverywhere", "exchangeSession"].includes(s.action), `${f}: no action "${s.action}"`);
+        // Signing out, and trading a host session for an app's, name a person; the trade says what it expects.
+        if (["signOutEverywhere", "exchangeSession"].includes(s.action)) assert.ok(["alice", "sam"].includes(s.who), `${f}: ${s.action} names who`);
+        if (s.action === "exchangeSession") assert.equal(typeof s.expect?.session, "boolean", `${f}: exchangeSession expects a session or none`);
+        if (s.priorSession !== undefined) assert.ok(c.steps.slice(0, c.steps.indexOf(s)).some((o) => o.action === "signOutEverywhere" && o.who === s.who), `${f}: priorSession comes after ${s.who} signs out everywhere`);
         continue;
       }
       // An enroll step's path is the runner's, and a replay's the request it repeats (native-apps/1).
@@ -142,6 +146,11 @@ test("every case is well formed", () => {
         assert.equal(s.body, undefined, `${f}: a step's body is its release or its body, not both`);
       }
       assert.ok(s.expect && Object.keys(s.expect).length, `${f}: every request step expects something`);
+      // priorSession: the session a person had before a sign-out the case made.
+      if (s.priorSession !== undefined) {
+        assert.ok(s.as, `${f}: priorSession is somebody's (as)`);
+        assert.ok(c.steps.slice(0, c.steps.indexOf(s)).some((o) => o.action === "signOutEverywhere" && o.who === s.as), `${f}: priorSession comes after ${s.as} signs out everywhere`);
+      }
     }
   }
 });
