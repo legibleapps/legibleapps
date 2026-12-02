@@ -2,7 +2,7 @@
 // needs a licence file beside it and an fsType that lets a PDF embed it,
 // and the SBOM lists each.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -98,6 +98,10 @@ test("the build lists each font in the SBOM, with its hash and licence file", as
 
 test("the build refuses a font with no licence beside it", async () => {
   await assert.rejects(buildProbe((dir) => rmSync(join(dir, "typst/fonts/OFL-AtkinsonHyperlegible.txt"))), /fonts\/AtkinsonHyperlegible-Regular\.ttf: a font needs its licence beside it/);
+});
+
+test("the build refuses a Typst file under call/", async () => {
+  await assert.rejects(buildProbe((dir) => { mkdirSync(join(dir, "typst/call"), { recursive: true }); writeFileSync(join(dir, "typst/call/main.typ"), "x"); }), /typst\/call\/main\.typ: \/call\/ is where a render puts the call's own files/);
 });
 
 test("the build refuses a font whose licence forbids embedding it", async () => {

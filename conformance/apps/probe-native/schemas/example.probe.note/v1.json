@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "note",
+  "type": "object",
+  "required": [
+    "$type",
+    "version",
+    "id",
+    "by",
+    "at"
+  ],
+  "properties": {
+    "$type": {
+      "const": "example.probe.note"
+    },
+    "version": {
+      "const": 1
+    },
+    "id": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug"
+    },
+    "note": {
+      "type": "string"
+    },
+    "by": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/personMatch",
+      "x-stamp": "actor"
+    },
+    "by_email": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/email",
+      "x-stamp": "author"
+    },
+    "at": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime",
+      "x-stamp": "at"
+    },
+    "signature": {
+      "type": "object",
+      "required": [
+        "alg",
+        "publisher",
+        "key",
+        "value"
+      ],
+      "properties": {
+        "alg": {
+          "type": "string"
+        },
+        "publisher": {
+          "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain"
+        },
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$"
+        }
+      }
+    },
+    "produced_by": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/produced_by"
+    },
+    "source": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/source"
+    }
+  }
+}

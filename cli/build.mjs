@@ -12,7 +12,7 @@ import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { assetPathError, bundleHashOf, MAX_FILE_BYTES, MAX_FILES, TYPST_PROFILE, typstPathError } from "./lib/bundle.js";
+import { assetPathError, bundleHashOf, MAX_FILE_BYTES, MAX_FILES, nativeAppsError, TYPST_PROFILE, typstPathError } from "./lib/bundle.js";
 import { embeddingError, FONT_FILE, licenceBeside } from "./lib/fonts.js";
 import { codeComponents, makeSbom, packageOf, sourceComponent, sbomText, staticComponents, versionIn } from "./sbom.mjs";
 
@@ -346,6 +346,10 @@ export async function buildApp(appDir) {
     if (manifest.records?.[list] !== undefined) manifest.records[list] = streamSchemas(dir, manifest.records[list], (r) => `records.${list} ${r.type}`);
   }
   const files = buildAssets(dir, manifest.assets);
+  if (manifest.nativeApps !== undefined) {
+    const why = nativeAppsError(manifest.nativeApps);
+    if (why) throw new Error(`legible-app.json: ${why}`);
+  }
   const typstFiles = buildTypst(dir, manifest.typst);
   const realOf = new Map();
   const result = await build({

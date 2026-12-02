@@ -1,0 +1,156 @@
+{
+  "id": "native-apps-signatures",
+  "title": "Only a request signed in the profile's form, by an enrolled key, for this app, over its body, recently and once, is let in, and never one from a browser",
+  "requires": [
+    "native-apps/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-sig",
+      "version": 1,
+      "says": "the native-apps probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-sig",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "action": "enrollmentToken",
+      "app": "na-sig",
+      "label": "conformance",
+      "saveAs": "tok",
+      "says": "a signer creates an enrollment token for na-sig"
+    },
+    {
+      "app": "na-sig",
+      "enroll": {
+        "key": "kai",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "kai's native app enrolls with the token",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "na-sig",
+      "path": "/whoami",
+      "says": "a signed request is let in",
+      "expect": {
+        "status": 200
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-sig",
+      "replay": "kai",
+      "says": "the same request again, nonce and all, is refused",
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "app": "na-sig",
+      "path": "/whoami",
+      "says": "one made ten minutes ago is refused",
+      "expect": {
+        "status": 401
+      },
+      "native": {
+        "key": "kai",
+        "tamper": "skew"
+      }
+    },
+    {
+      "app": "na-sig",
+      "path": "/report",
+      "says": "one whose body isn't the one signed is refused",
+      "expect": {
+        "status": 401
+      },
+      "method": "POST",
+      "body": "hello",
+      "native": {
+        "key": "kai",
+        "tamper": "body"
+      }
+    },
+    {
+      "app": "na-sig",
+      "path": "/whoami",
+      "says": "one signed for another app's hostname is refused",
+      "expect": {
+        "status": 401
+      },
+      "native": {
+        "key": "kai",
+        "signFor": "na-sig-elsewhere"
+      }
+    },
+    {
+      "app": "na-sig",
+      "path": "/whoami",
+      "says": "a key the runtime never enrolled gets 401",
+      "expect": {
+        "status": 401
+      },
+      "native": {
+        "key": "lee",
+        "tamper": "unenrolled"
+      }
+    },
+    {
+      "app": "na-sig",
+      "path": "/whoami",
+      "says": "a signature not in the profile's form is refused",
+      "expect": {
+        "status": 401
+      },
+      "headers": {
+        "signature-input": "sig=(\"@method\");created=1;keyid=\"na_x\"",
+        "signature": "sig=:AAAA:"
+      }
+    },
+    {
+      "app": "na-sig",
+      "path": "/whoami",
+      "says": "a signed request with an Origin is a browser's, and refused",
+      "expect": {
+        "status": 403
+      },
+      "native": "kai",
+      "headers": {
+        "origin": "{app}"
+      }
+    },
+    {
+      "app": "na-sig",
+      "path": "/whoami",
+      "says": "so is one with a session cookie",
+      "expect": {
+        "status": 403
+      },
+      "native": "kai",
+      "as": "alice"
+    },
+    {
+      "app": "na-sig",
+      "path": "/report",
+      "says": "a body signed as sent is let in",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "hello"
+      },
+      "method": "POST",
+      "body": "hello",
+      "native": "kai"
+    }
+  ]
+}

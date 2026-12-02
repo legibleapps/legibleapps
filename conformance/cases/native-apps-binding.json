@@ -1,0 +1,131 @@
+{
+  "id": "native-apps-binding",
+  "title": "NATIVE_APPS lists the app's own native apps, with how each enrolled and when it last called",
+  "requires": [
+    "native-apps/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-bind",
+      "version": 1,
+      "says": "the native-apps probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-bind",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "action": "enrollmentToken",
+      "app": "na-bind",
+      "label": "conformance",
+      "saveAs": "tok",
+      "says": "a signer creates an enrollment token for na-bind"
+    },
+    {
+      "app": "na-bind",
+      "enroll": {
+        "key": "kai",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "kai's native app enrolls with the token",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-bind-other",
+      "version": 1,
+      "says": "a second app",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-bind-other",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "action": "enrollmentToken",
+      "app": "na-bind-other",
+      "label": "conformance",
+      "saveAs": "other",
+      "says": "a signer creates an enrollment token for na-bind-other"
+    },
+    {
+      "app": "na-bind-other",
+      "enroll": {
+        "key": "lee",
+        "via": "token",
+        "with": "{var:other}",
+        "label": "Lee's Mac"
+      },
+      "says": "a native app enrolls with the other app",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "na-bind",
+      "path": "/bindings",
+      "says": "the app has the binding",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "NATIVE_APPS"
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-bind",
+      "path": "/whoami",
+      "says": "the native app calls",
+      "expect": {
+        "status": 200
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-bind",
+      "path": "/list",
+      "says": "the list has the app's own native apps, not another app's",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "kai's computer",
+        "bodyExcludes": "Lee's Mac"
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-bind",
+      "path": "/get?id={nativeId:kai}",
+      "says": "one, with how it enrolled and when it last called",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"via\":\"token\"",
+        "bodyExcludes": "\"lastRequestAt\":null"
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-bind",
+      "path": "/get?id={nativeId:lee}",
+      "says": "another app's is none of its",
+      "expect": {
+        "status": 200,
+        "json": {
+          "nativeApp": null
+        }
+      },
+      "as": "alice"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "native-apps-unavailable",
+  "title": "A runtime that doesn't claim native-apps/1 refuses an app that declares it",
+  "unless": [
+    "native-apps/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "native-apps-unavailable",
+      "version": 1,
+      "says": "an app that native apps may call is refused, saying so",
+      "expect": {
+        "installed": false,
+        "messageIncludes": "native-apps/1 is not available here"
+      }
+    }
+  ]
+}

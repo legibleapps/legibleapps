@@ -1,0 +1,114 @@
+{
+  "id": "native-apps-declared-paths",
+  "title": "A native app reaches only the paths the app declares, never its static files, and the rest never wake the app",
+  "requires": [
+    "native-apps/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-paths",
+      "version": 1,
+      "says": "the native-apps probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-paths",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "action": "enrollmentToken",
+      "app": "na-paths",
+      "label": "conformance",
+      "saveAs": "tok",
+      "says": "a signer creates an enrollment token for na-paths"
+    },
+    {
+      "app": "na-paths",
+      "enroll": {
+        "key": "kai",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "kai's native app enrolls with the token",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "na-paths",
+      "path": "/items/abc",
+      "says": "a declared path with a parameter",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "abc"
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-paths",
+      "path": "/items/a/b",
+      "says": "a parameter is one segment",
+      "expect": {
+        "status": 404
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-paths",
+      "path": "/list",
+      "says": "a path the app answers people on, but doesn't declare, is refused",
+      "expect": {
+        "status": 404
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-paths",
+      "path": "/seen?path=/list",
+      "says": "and never woke the app",
+      "expect": {
+        "status": 200,
+        "json": {
+          "seen": false
+        }
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-paths",
+      "path": "/whoami",
+      "says": "a declared path with another method is refused",
+      "expect": {
+        "status": 404
+      },
+      "method": "POST",
+      "body": "x",
+      "native": "kai"
+    },
+    {
+      "app": "na-paths",
+      "path": "/hello.txt",
+      "says": "a declared path that is also a file reaches the app",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "from the app"
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-paths",
+      "path": "/hello.txt",
+      "says": "where a person gets the file",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "from the file"
+      },
+      "as": "alice"
+    }
+  ]
+}

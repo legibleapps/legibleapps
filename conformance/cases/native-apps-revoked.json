@@ -1,0 +1,158 @@
+{
+  "id": "native-apps-revoked",
+  "title": "A native app revoked by a signer, by its app or by itself is refused from its next request",
+  "requires": [
+    "native-apps/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-rev",
+      "version": 1,
+      "says": "the native-apps probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-rev",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "action": "enrollmentToken",
+      "app": "na-rev",
+      "label": "conformance",
+      "saveAs": "tok",
+      "says": "a signer creates an enrollment token for na-rev"
+    },
+    {
+      "app": "na-rev",
+      "enroll": {
+        "key": "kai",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "kai's native app enrolls with the token",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "na-rev",
+      "enroll": {
+        "key": "lee",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "lee's native app enrolls with the token",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "na-rev",
+      "enroll": {
+        "key": "max",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "max's native app enrolls with the token",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "action": "revokeNativeApp",
+      "app": "na-rev",
+      "key": "kai",
+      "says": "a signer revokes one"
+    },
+    {
+      "app": "na-rev",
+      "path": "/whoami",
+      "says": "it is refused, saying why",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "revoked"
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-rev",
+      "path": "/revoke?id={nativeId:lee}",
+      "says": "the app revokes another",
+      "expect": {
+        "status": 200,
+        "json": {
+          "revoked": true
+        }
+      },
+      "method": "POST",
+      "headers": {
+        "origin": "{app}"
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-rev",
+      "path": "/whoami",
+      "says": "which is refused",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "revoked"
+      },
+      "native": "lee"
+    },
+    {
+      "app": "na-rev",
+      "path": "/revoke?id={nativeId:lee}",
+      "says": "revoking it again revokes nothing",
+      "expect": {
+        "status": 200,
+        "json": {
+          "revoked": false
+        }
+      },
+      "method": "POST",
+      "headers": {
+        "origin": "{app}"
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-rev",
+      "path": "/revoke?id=na_notthisappsnativeapp",
+      "says": "an id that isn't the app's is refused",
+      "expect": {
+        "status": 400
+      },
+      "method": "POST",
+      "headers": {
+        "origin": "{app}"
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-rev",
+      "path": "/_legible/native/self",
+      "says": "the third leaves",
+      "expect": {
+        "status": 204
+      },
+      "method": "DELETE",
+      "native": "max"
+    },
+    {
+      "app": "na-rev",
+      "path": "/whoami",
+      "says": "and is refused after",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "revoked"
+      },
+      "native": "max"
+    }
+  ]
+}

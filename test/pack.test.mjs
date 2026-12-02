@@ -20,7 +20,7 @@ const PACKAGES = {
     "package.json", "LICENSE",
     "legible-app.mjs", "build.mjs", "sbom.mjs", "release.mjs", "advisories.mjs", "deploy.mjs", "dev.mjs", "check.mjs",
     "runtime.mjs", "login.mjs", "access-log.mjs",
-    "lib/bundle.js", "lib/release.js", "lib/osv.js", "lib/fonts.js",
+    "lib/bundle.js", "lib/release.js", "lib/osv.js", "lib/fonts.js", "lib/native.js",
   ],
 };
 

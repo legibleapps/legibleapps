@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { generateKey } from "@legiblerecords/legible";
 import { buildApp } from "../cli/build.mjs";
 import { packRelease } from "../cli/release.mjs";
+import { contentDigest, enrollProof, generateKeyPair, newVerifier, pkceChallenge, publicJwk, signRequest } from "../cli/lib/native.js";
 import { readProfiles } from "./profiles.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
@@ -159,15 +160,17 @@ async function bundleOf(appDir) {
 }
 
 // A copy of apps/<appDir> with its manifest's id and version set to these
-// (each kept when absent), for a case that needs an app of its own.
+// (each kept when absent), for a case that needs an app of its own; and with
+// nativeEnroll, its nativeApps.enroll replaced.
 let copies = 0;
-function appCopy(appDir, { id, version } = {}) {
+function appCopy(appDir, { id, version, nativeEnroll } = {}) {
   const dir = join(buildDir, "copies", String(++copies), appDir);
   cpSync(resolve(HERE, "apps", appDir), dir, { recursive: true });
   const file = join(dir, "legible-app.json");
   const manifest = JSON.parse(readFileSync(file, "utf8"));
   if (id !== undefined) manifest.id = id;
   if (version !== undefined) manifest.version = version;
+  if (nativeEnroll !== undefined) manifest.nativeApps.enroll = nativeEnroll;
   writeFileSync(file, JSON.stringify(manifest, null, 2));
   return { dir, manifest };
 }
@@ -307,6 +310,12 @@ function fill(value, app, vars) {
     .replaceAll("{host}", runtime.url(null))
     .replace(/\{app:([a-z][a-z0-9-]*)\}/g, (_, other) => runtime.url(other))
     .replace(/\{publicKey:([^}]+)\}/g, (_, name) => keyOf(name).keySetEntry.public_key)
+    .replace(/\{challenge:([a-z][a-z0-9-]*)\}/g, (_, key) => {
+      const c = vars[CHALLENGES]?.[key];
+      if (c === undefined) throw new Error(`no challenge for native app key "${key}"`);
+      return c;
+    })
+    .replace(/\{nativeId:([a-z][a-z0-9-]*)\}/g, (_, key) => nativeKey(vars, key).id)
     .replace(/\{var:([a-z][a-z0-9-]*)\}/g, (_, name) => {
       if (!(name in vars)) throw new Error(`no saved value "${name}"`);
       return vars[name];
@@ -376,11 +385,25 @@ const ACTIONS = {
   // (node-loss/1). Sessions may be lost with it, so every later step signs
   // in again.
   loseNode: { method: "loseNode", run: async () => { await runtime.loseNode(); sessions.clear(); } },
+  // What a signer does for native apps (native-apps/1).
+  enableNativeApps: { method: "enableNativeApps", run: (s) => runtime.enableNativeApps(s.app) },
+  disableNativeApps: { method: "disableNativeApps", run: (s) => runtime.disableNativeApps(s.app) },
+  enrollmentToken: {
+    method: "enrollmentToken",
+    run: async (s, at, vars) => {
+      const token = await runtime.enrollmentToken(s.app, s.label ?? "conformance");
+      assert.match(token, /^lan1_[A-Za-z0-9_-]{43}@/, `${at}: an enrollment token is lan1_<secret>@<app's hostname>`);
+      vars[s.saveAs] = token;
+    },
+  },
+  revokeEnrollmentToken: { method: "revokeEnrollmentToken", run: (s, at, vars) => runtime.revokeEnrollmentToken(s.app, fill(s.token, s.app, vars)) },
+  revokeNativeApp: { method: "revokeNativeApp", run: (s, at, vars) => runtime.revokeNativeApp(s.app, nativeKey(vars, s.key).id) },
   install: {
     method: "install",
     run: async (s, at) => {
       // id, version: the app installed under its own id, or at a version of its own.
-      const dir = s.id === undefined && s.version === undefined ? resolve(HERE, "apps", s.appDir) : appCopy(s.appDir, s).dir;
+      const own = s.id === undefined && s.version === undefined && s.nativeEnroll === undefined;
+      const dir = own ? resolve(HERE, "apps", s.appDir) : appCopy(s.appDir, s).dir;
       const r = await runtime.install(dir, await bundleOf(dir));
       const e = s.expect ?? {};
       if (e.installed !== undefined) assert.equal(r.installed, e.installed, `${at}: installed (${r.message})`);
@@ -390,6 +413,58 @@ const ACTIONS = {
     },
   },
 };
+
+// Native apps' keys for the native-apps/1 cases, by the name a case gives
+// them, kept for that case only: { privateKey, publicKey, verifier, id, last },
+// id once the runtime has enrolled it, last the last request it signed (for a
+// replay). Each key is made the first time a case names it.
+const NATIVE = Symbol("native");
+const CHALLENGES = Symbol("challenges");
+async function nativeKeyMade(vars, name) {
+  vars[NATIVE] ??= new Map();
+  if (!vars[NATIVE].has(name)) vars[NATIVE].set(name, { ...(await generateKeyPair()), verifier: newVerifier(), id: null, last: null });
+  return vars[NATIVE].get(name);
+}
+function nativeKey(vars, name) {
+  const key = vars[NATIVE]?.get(name);
+  if (!key) throw new Error(`no native app key "${name}" in this case`);
+  if (!key.id) throw new Error(`native app key "${name}" isn't enrolled`);
+  return key;
+}
+
+// An enroll step: the body a native app sends to enroll its key, built here
+// because it holds a proof: { key, via: "token" | "code", with, label }, and
+// to see refusals, proof "wrong" (another key's) or "none", verifier "wrong",
+// and key "again" in place of a new one (one already enrolled).
+async function enrollBody(e, app, vars) {
+  const key = await nativeKeyMade(vars, e.key);
+  const secret = fill(e.with, app, vars);
+  const prover = e.proof === "wrong" ? (await generateKeyPair()).privateKey : key.privateKey;
+  const body = { publicKey: await publicJwk(key.publicKey) };
+  if (e.proof !== "none") body.proof = await enrollProof(prover, secret);
+  if (e.via === "token") Object.assign(body, { token: secret, label: e.label ?? `${e.key}'s computer` });
+  else if (e.via === "code") Object.assign(body, { code: secret, verifier: e.verifier === "wrong" ? newVerifier() : key.verifier });
+  else throw new Error(`an enroll step's via is token or code, not ${JSON.stringify(e.via)}`);
+  return { key, path: `/_legible/native/${e.via}`, body: JSON.stringify(body) };
+}
+
+// A request signed as a native app: { key, tamper } where tamper is one of
+// skew (made ten minutes ago), body (another body sent than signed),
+// unenrolled (a key the runtime never saw), and signFor an app whose
+// hostname the signature names instead of this one's.
+async function signNative(step, url, method, body, vars) {
+  const n = typeof step.native === "string" ? { key: step.native } : step.native;
+  const enrolled = n.tamper === "unenrolled" ? null : nativeKey(vars, n.key);
+  const key = enrolled ?? { ...(await generateKeyPair()), id: `na_${newVerifier().slice(0, 22)}` };
+  const signedUrl = n.signFor ? runtime.url(n.signFor) + new URL(url).pathname + new URL(url).search : url;
+  const created = Math.floor(Date.now() / 1000) - (n.tamper === "skew" ? 600 : 0);
+  const signedBody = n.tamper === "body" ? `${body ?? ""} and more` : body;
+  const out = await signRequest({ method, url: signedUrl, body: signedBody, privateKey: key.privateKey, keyId: key.id, created });
+  // The digest is the body's, as sent; the signature covers another's.
+  if (n.tamper === "body") out["content-digest"] = await contentDigest(body ?? "");
+  if (enrolled) enrolled.last = { url, method, body, headers: out };
+  return out;
+}
 
 // Whether a value has everything `want` names: an object, each of its keys,
 // recursively; a string, the same text (placeholders filled, and a number
@@ -523,8 +598,14 @@ function check(res, e, app, vars, at, seconds) {
     assert.ok(String(res.headers[name.toLowerCase()] ?? "").startsWith(fill(prefix, app, vars)),
       `${at}: header ${name} is ${JSON.stringify(res.headers[name.toLowerCase()])}, should start ${JSON.stringify(fill(prefix, app, vars))}`);
   }
-  if (e.bodyIncludes !== undefined) assert.ok(res.body.includes(e.bodyIncludes), `${at}: body should include ${JSON.stringify(e.bodyIncludes)}, was ${JSON.stringify(res.body.slice(0, 300))}`);
-  if (e.bodyExcludes !== undefined) assert.ok(!res.body.includes(e.bodyExcludes), `${at}: body should not include ${JSON.stringify(e.bodyExcludes)}`);
+  if (e.bodyIncludes !== undefined) {
+    const want = fill(e.bodyIncludes, app, vars);
+    assert.ok(res.body.includes(want), `${at}: body should include ${JSON.stringify(want)}, was ${JSON.stringify(res.body.slice(0, 300))}`);
+  }
+  if (e.bodyExcludes !== undefined) {
+    const not = fill(e.bodyExcludes, app, vars);
+    assert.ok(!res.body.includes(not), `${at}: body should not include ${JSON.stringify(not)}`);
+  }
   if (e.json) {
     const got = JSON.parse(res.body);
     const filled = (v) => typeof v === "string" ? fill(v, app, vars)
@@ -612,6 +693,11 @@ async function runStep(step, n, vars, running) {
   const app = step.app ?? null;
   const headers = {};
   for (const [k, v] of Object.entries(step.headers ?? {})) headers[k.toLowerCase()] = fill(v, app, vars);
+  // {challenge:<key>}: the PKCE challenge of that native app key's verifier.
+  for (const m of JSON.stringify(step).matchAll(/\{challenge:([a-z][a-z0-9-]*)\}/g)) {
+    const key = await nativeKeyMade(vars, m[1]);
+    (vars[CHALLENGES] ??= {})[m[1]] = await pkceChallenge(key.verifier);
+  }
   if (step.as) {
     try {
       headers.cookie = await cookieFor(step.as, step.sessionAt ?? app);
@@ -622,12 +708,24 @@ async function runStep(step, n, vars, running) {
       throw e;
     }
   }
+  // enroll: the body is an enrollment the runner builds (native-apps/1).
+  const enrolling = step.enroll !== undefined ? await enrollBody(step.enroll, app, vars) : null;
+  if (enrolling) headers["content-type"] ??= "application/json";
+  // replay: the named native app's last signed request, sent again as it was.
+  const replay = step.replay !== undefined ? nativeKey(vars, step.replay).last : null;
+  if (step.replay !== undefined && !replay) throw new Error(`native app key "${step.replay}" has signed nothing to replay`);
+  if (replay) Object.assign(headers, replay.headers);
+  const path = enrolling?.path ?? (replay ? new URL(replay.url).pathname + new URL(replay.url).search : step.path);
+  const method = replay?.method ?? (enrolling ? "POST" : step.method ?? "GET");
   // release: the body is a release the runner packs, not text.
-  const body = step.release !== undefined ? await releaseOf(step.release, vars)
+  const body = replay ? replay.body : enrolling ? enrolling.body : step.release !== undefined ? await releaseOf(step.release, vars)
     : step.body === undefined ? undefined : fill(step.body, app, vars);
   if (step.release !== undefined && !headers["content-type"]) headers["content-type"] = "application/zip";
   if (body !== undefined && !headers["content-type"]) headers["content-type"] = "text/plain";
-  const at = `step ${n + 1} (${step.method ?? "GET"} ${app ?? "host"}${step.path}${step.as ? ` as ${step.as}` : ""}): ${step.says ?? ""}`;
+  const at = `step ${n + 1} (${method} ${app ?? "host"}${path}${step.as ? ` as ${step.as}` : ""}${step.native ? " signed" : ""}): ${step.says ?? ""}`;
+  const url = runtime.url(app) + fill(path, app, vars);
+  // native: signed as a native app (native-apps/1), once, so a retry resends it.
+  if (step.native !== undefined) Object.assign(headers, await signNative(step, url, method, body, vars));
 
   // retrySeconds: try again until the expectations hold, for what a runtime
   // does in the background (a scheduled run).
@@ -636,14 +734,14 @@ async function runStep(step, n, vars, running) {
     const started = Date.now();
     let res;
     try {
-      res = await runtime.request(runtime.url(app) + fill(step.path, app, vars), { method: step.method ?? "GET", headers, body });
+      res = await runtime.request(url, { method, headers, body });
     } catch (e) {
       // mayFail: a request a crash may cut off; no answer is no failure.
       if (step.mayFail) return;
       throw e;
     }
     vars[ANSWERS]?.push({
-      name: `${step.method ?? "GET"} ${app ?? "host"}${step.path}`,
+      name: `${method} ${app ?? "host"}${path}`,
       bytes: Buffer.from(`${res.status}\n${JSON.stringify(res.headers)}\n${res.body}`, "utf8"),
     });
     try {
@@ -653,6 +751,14 @@ async function runStep(step, n, vars, running) {
       if (step.saveBodyAs) vars[step.saveBodyAs] = res.body;
       // saveJson: { "<name>": "<top-level key>" }, that key's value as text.
       for (const [name, key] of Object.entries(step.saveJson ?? {})) vars[name] = String(JSON.parse(res.body)[key]);
+      // saveQuery: { "<name>": "<parameter>" }, from the Location a redirect gave.
+      for (const [name, param] of Object.entries(step.saveQuery ?? {})) {
+        const value = new URL(res.headers.location ?? "", "http://x.invalid").searchParams.get(param);
+        assert.ok(value !== null, `${at}: the redirect has no ${param}`);
+        vars[name] = value;
+      }
+      // An enrollment the runtime took: the key is enrolled, as this id.
+      if (enrolling && res.status === 201) enrolling.key.id = JSON.parse(res.body).id;
       // saveForm: { "<name>": "<path>" }, the fields of the page's form that posts there.
       for (const [name, path] of Object.entries(step.saveForm ?? {})) {
         const form = formOf(res.body, fill(path, app, vars), runtime.url(app));

@@ -1,0 +1,111 @@
+{
+  "id": "native-apps-identity",
+  "title": "An app learns who sent a request from the runtime alone, and a native app can't sign a record",
+  "requires": [
+    "native-apps/1"
+  ],
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-native",
+      "id": "na-id",
+      "version": 1,
+      "says": "the native-apps probe installs, under this case's own id",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "action": "enableNativeApps",
+      "app": "na-id",
+      "says": "a signer turns native apps on for it"
+    },
+    {
+      "action": "enrollmentToken",
+      "app": "na-id",
+      "label": "conformance",
+      "saveAs": "tok",
+      "says": "a signer creates an enrollment token for na-id"
+    },
+    {
+      "app": "na-id",
+      "enroll": {
+        "key": "kai",
+        "via": "token",
+        "with": "{var:tok}"
+      },
+      "says": "kai's native app enrolls with the token",
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "na-id",
+      "path": "/whoami",
+      "says": "a native app's request has its identity from the runtime and nothing it sent of its own",
+      "expect": {
+        "status": 200,
+        "json": {
+          "user": null,
+          "actor": false,
+          "cookie": false,
+          "authorization": false,
+          "signature": false,
+          "planted": null
+        },
+        "bodyExcludes": "na_forged",
+        "headersAbsent": [
+          "set-cookie"
+        ]
+      },
+      "native": "kai",
+      "headers": {
+        "legible-planted": "x",
+        "legible-native-app": "{\"id\":\"na_forged\"}",
+        "legible-user": "{\"sub\":\"mallory\"}",
+        "authorization": "Bearer x"
+      }
+    },
+    {
+      "app": "na-id",
+      "path": "/whoami",
+      "says": "the id is the one it enrolled as",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"id\":\"{nativeId:kai}\""
+      },
+      "native": "kai"
+    },
+    {
+      "app": "na-id",
+      "path": "/whoami",
+      "says": "a person's request never carries one",
+      "expect": {
+        "status": 200,
+        "json": {
+          "nativeApp": null,
+          "actor": false
+        },
+        "headerStartsWith": {
+          "content-security-policy": "default-src 'self'"
+        }
+      },
+      "headers": {
+        "legible-native-app": "{\"id\":\"na_forged\"}"
+      },
+      "as": "alice"
+    },
+    {
+      "app": "na-id",
+      "path": "/emit",
+      "says": "a native app can't sign a record",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "no actor token"
+      },
+      "method": "POST",
+      "body": "x",
+      "native": "kai"
+    }
+  ]
+}

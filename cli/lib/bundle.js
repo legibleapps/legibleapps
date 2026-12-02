@@ -47,16 +47,40 @@ export function assetPathError(path) {
 }
 
 // Why a path can't be a Typst file's, or null if it can: a static file's
-// rules, but for the reserved first segments, since it is never served.
+// rules, but for the reserved first segments, since it is never served;
+// and not under call/, where a render puts the call's own files.
 export function typstPathError(path) {
   if (typeof path !== "string" || !path) return "empty path";
   if (path.length > 255) return "path longer than 255 characters";
-  for (const s of path.split("/")) if (!SEGMENT.test(s)) return `"${s}" is not a plain file or folder name`;
+  const segments = path.split("/");
+  for (const s of segments) if (!SEGMENT.test(s)) return `"${s}" is not a plain file or folder name`;
+  if (segments[0] === "call") return "/call/ is where a render puts the call's own files";
   return null;
 }
 
 // manifest.typst.profile: a rendering profile, typst/<version>.
 export const TYPST_PROFILE = /^typst\/[1-9][0-9]*$/;
+
+// A manifest's nativeApps (app contract § Native apps): why it isn't one, or
+// null. The runtime checks the same at deploy; the CLI checks it at build.
+export const NATIVE_APPS_PROFILE = /^native-apps\/[1-9][0-9]*$/;
+const NATIVE_PATH = /^(GET|HEAD|POST|PUT|PATCH|DELETE) (\/(?:[A-Za-z0-9._~-]+|\{[a-z][a-zA-Z0-9]*\}))+$/;
+export const MAX_NATIVE_PATHS = 50;
+export function nativeAppsError(n) {
+  if (n === null || typeof n !== "object" || Array.isArray(n)) return "nativeApps is { profile, paths, enroll }";
+  if (typeof n.profile !== "string" || !NATIVE_APPS_PROFILE.test(n.profile)) return "nativeApps.profile is a native apps profile, such as native-apps/1";
+  if (!Array.isArray(n.paths) || n.paths.length === 0 || n.paths.length > MAX_NATIVE_PATHS) return `nativeApps.paths is a list of 1 to ${MAX_NATIVE_PATHS} paths`;
+  for (const p of n.paths) {
+    if (typeof p !== "string" || !NATIVE_PATH.test(p)) return `nativeApps.paths: ${JSON.stringify(p)} isn't METHOD /path, each segment plain or a {param}`;
+    if (/^[A-Z]+ \/_legible(\/|$)/.test(p)) return `nativeApps.paths: ${p} is the runtime's`;
+  }
+  if (new Set(n.paths).size !== n.paths.length) return "nativeApps.paths has a path twice";
+  const ways = ["person", "token"];
+  if (!Array.isArray(n.enroll) || n.enroll.length === 0 || !n.enroll.every((w) => ways.includes(w)) || new Set(n.enroll).size !== n.enroll.length) {
+    return "nativeApps.enroll is one or both of person and token";
+  }
+  return null;
+}
 
 const TYPES = {
   html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8",
