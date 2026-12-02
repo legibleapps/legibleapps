@@ -783,7 +783,8 @@ tzdbVersion                                     // "2026f", or null
   `/^(?:UTC|[A-Z][A-Za-z_]*(?:\/[A-Za-z0-9_+-]+)+)$/` (the rule
   `tech.monorail.organization.profile`'s `time_zone` has). Anything else is a
   `RangeError`: `GMT`, `PST`, `utc`, `america/los_angeles`, an offset such as
-  `+08:00`, a name the database lacks (`Mars/Olympus_Mons`), and anything
+  `+08:00`, a name in another case than the database's (`America/los_angeles`),
+  a name the database lacks (`Mars/Olympus_Mons`), and anything
   that isn't a string. The message starts with the value as JSON:
   `"PST" isn't an IANA zone name such as America/Los_Angeles, or UTC`.
 - **`at`** is a whole number of seconds since 1970-01-01T00:00:00Z, from

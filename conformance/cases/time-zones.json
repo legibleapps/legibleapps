@@ -217,6 +217,18 @@
           "error": "RangeError"
         }
       }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/time/offset?zone=America%2Flos_angeles&at=1796094000",
+      "says": "a name in a case the database doesn't spell it in is refused, though a lookup that ignores case would find it",
+      "expect": {
+        "status": 200,
+        "json": {
+          "error": "RangeError"
+        }
+      }
     }
   ]
 }
