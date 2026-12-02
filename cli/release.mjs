@@ -20,7 +20,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { basename, join, resolve } from "node:path";
 import { Bundle, BundleBuilder, parsePin, signBundle } from "@legiblerecords/legible";
 import { CONTRACT, RELEASE_TYPE } from "./lib/release.js";
-import { buildApp } from "./build.mjs";
+import { buildApp, printWarnings } from "./build.mjs";
 import { loadFixture } from "./dev.mjs";
 import { formatAdvisories } from "./advisories.mjs";
 import { checkPackages } from "./lib/osv.js";
@@ -88,7 +88,7 @@ export function packFixtures(appDir, manifest) {
 // source is "URL@COMMIT": the record's source refs, system git. say, if
 // given, is told what each fixture packed. contract is the app contract the
 // release says it needs: this one's by default (another only for tests).
-export async function packRelease({ appDir, secretKey, sequence, release, notes, source, contract = CONTRACT, say = () => {} }) {
+export async function packReleaseWithWarnings({ appDir, secretKey, sequence, release, notes, source, contract = CONTRACT, say = () => {} }) {
   const built = await buildApp(appDir);
   const bundleJson = readFileSync(`${built.dir}/bundle.json`);
   // The SBOM build wrote, signed with the release so a host can check what the app is made of.
@@ -117,7 +117,12 @@ export async function packRelease({ appDir, secretKey, sequence, release, notes,
     say(`  fixture ${f.fixture}: ${f.people} ${f.people === 1 ? "person" : "people"}, ${f.records} ${f.records === 1 ? "record" : "records"}`);
   }
   const zip = b.finish([SCHEMA]).zip();
-  return secretKey ? signBundle(zip, secretKey) : zip;
+  return { zip: secretKey ? signBundle(zip, secretKey) : zip, warnings: built.warnings };
+}
+
+// packReleaseWithWarnings's zip alone.
+export async function packRelease(o) {
+  return (await packReleaseWithWarnings(o)).zip;
 }
 
 const val = (o, k) => {
@@ -148,7 +153,7 @@ export async function release(o) {
   if (!/^[1-9][0-9]*$/.test(sequence)) throw new Error("--sequence must be a positive integer");
   const { source, secretKey, notes } = releaseInputs(o, keyFile);
   const packed = [];
-  const zip = await packRelease({ appDir: dir, secretKey, sequence, release, notes, source, say: (line) => packed.push(line) });
+  const { zip, warnings } = await packReleaseWithWarnings({ appDir: dir, secretKey, sequence, release, notes, source, say: (line) => packed.push(line) });
   const bundle = Bundle.open(zip);
   const publisher = bundle.signedBy().publisher;
   bundle.free();
@@ -160,6 +165,7 @@ export async function release(o) {
   const check = await checkPackages(components.map((c) => c.purl).filter(Boolean), { url: process.env.LEGIBLE_APP_OSV_URL });
   for (const line of formatAdvisories(components.length, check)) console.log(line);
   for (const line of packed) console.log(line);
+  printWarnings(warnings);
 }
 
 // install <zip>: uploads it; the release waits, pending, for a signer's approval.
@@ -171,7 +177,8 @@ export async function install(o, { url, token }) {
   await upload(readFileSync(file), { url, token });
 }
 
-async function upload(zip, { url, token }) {
+// local is the build's warnings (publish has them; install has only the file): printed with the host's, each once.
+async function upload(zip, { url, token }, local = []) {
   const res = await fetch(`${url.replace(/\/$/, "")}/api/releases`, {
     method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/zip" }, body: zip,
   });
@@ -182,6 +189,7 @@ async function upload(zip, { url, token }) {
   console.log(new URL(r.url, url).href);
   for (const line of formatAdvisories(r.packages ?? 0, r.advisories ?? null)) console.log(line);
   for (const w of r.wider ?? []) console.log(`  ${w}`);
+  printWarnings(local, r.warnings);
   return r;
 }
 
@@ -236,7 +244,7 @@ export async function publish(o, { url, token, call }) {
   }
 
   const packed = [];
-  const zip = await packRelease({ appDir: dir, secretKey, sequence, release, notes, source, say: (line) => packed.push(line) });
+  const { zip, warnings } = await packReleaseWithWarnings({ appDir: dir, secretKey, sequence, release, notes, source, say: (line) => packed.push(line) });
   const out = val(o, "o");
   if (out) writeFileSync(out, zip);
   console.log(`${out ? `${out}: ` : ""}${key.publisher}/${product} ${release} (sequence ${sequence})`);
@@ -248,7 +256,7 @@ export async function publish(o, { url, token, call }) {
     });
     console.log(`pinned ${key.publisher}/${key.id}=${key.publicKey}: this host now takes releases signed with it`);
   }
-  return upload(zip, { url, token });
+  return upload(zip, { url, token }, warnings);
 }
 
 export async function publishers(o, { url, token, call }) {

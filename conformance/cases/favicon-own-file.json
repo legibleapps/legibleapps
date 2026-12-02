@@ -1,0 +1,30 @@
+{
+  "id": "favicon-own-file",
+  "title": "An app's own favicon.ico is served as it is, before its icon",
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-files",
+      "id": "favicon-own-file",
+      "version": 1,
+      "icon": "💡",
+      "says": "an app with a favicon.ico of its own, and an icon as well",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "favicon-own-file",
+      "as": "alice",
+      "path": "/favicon.ico",
+      "says": "the app's own file, typed by its extension, not its icon",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "content-type": "image/x-icon"
+        },
+        "bodyExcludes": "💡"
+      }
+    }
+  ]
+}

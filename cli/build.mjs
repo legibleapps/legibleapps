@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { assetPathError, bundleHashOf, MAX_FILE_BYTES, MAX_FILES, nativeAppsError, TYPST_PROFILE, typstPathError } from "./lib/bundle.js";
+import { resolveIcon, squareWarning } from "./lib/icon.js";
 import { embeddingError, FONT_FILE, licenceBeside } from "./lib/fonts.js";
 import { codeComponents, makeSbom, packageOf, sourceComponent, sbomText, staticComponents, versionIn } from "./sbom.mjs";
 
@@ -337,7 +338,23 @@ export function noticesComment(notices) {
   return `/*!\n${lines.map((l) => ` * ${l}`.trimEnd().replaceAll("*/", "* /")).join("\n")}\n */\n`;
 }
 
-// Builds into <app>/.legible-app and returns { dir: that folder, manifest, code, assets, sbom }.
+// What is wrong with the app's icon, if anything: the platform ignores it
+// (cli/lib/icon.js has the rules), and the build says why. files are the
+// static files' bytes and assets their hashes, both by path under assets.dir.
+async function iconWarnings(manifest, files, assets) {
+  const icon = await resolveIcon(manifest, async (path) => (Object.hasOwn(assets, path) ? { hash: assets[path], size: files[path].length } : null));
+  if (icon.kind === "ignored") return [icon.warning];
+  const shape = icon.kind === "file" ? squareWarning(icon.path, files[icon.path]) : null;
+  return shape ? [shape] : [];
+}
+
+// Prints each distinct warning once on stderr, in order: the build's, then the
+// host's (a host that doesn't know icons sends none).
+export function printWarnings(...lists) {
+  for (const w of new Set(lists.flatMap((l) => l ?? []))) console.error(`warning: ${w}`);
+}
+
+// Builds into <app>/.legible-app and returns { dir: that folder, manifest, code, assets, sbom, warnings }.
 export async function buildApp(appDir) {
   const dir = resolve(appDir);
   const manifest = JSON.parse(readFileSync(join(dir, "legible-app.json"), "utf8"));
@@ -378,6 +395,7 @@ export async function buildApp(appDir) {
   };
   const assets = hashed(files);
   const typst = typstFiles ? hashed(typstFiles) : null;
+  const warnings = await iconWarnings(manifest, files, assets);
   const bundle = {
     manifest: { ...manifest, bundleHash: await bundleHashOf(code, assets, typst ?? {}) },
     code, assets, ...(typst ? { typst } : {}),
@@ -385,5 +403,5 @@ export async function buildApp(appDir) {
   writeFileSync(join(outDir, "bundle.json"), JSON.stringify(bundle));
   const sbom = codeSbom(dir, manifest, result.metafile, realOf, files, typstFiles);
   writeFileSync(join(outDir, "sbom.cdx.json"), sbomText(sbom));
-  return { dir: outDir, ...bundle, sbom };
+  return { dir: outDir, ...bundle, sbom, warnings };
 }

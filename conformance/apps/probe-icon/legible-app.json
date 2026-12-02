@@ -1,0 +1,18 @@
+{
+  "id": "probe-icon",
+  "title": "Conformance probe with icons",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "limits": {
+    "cpuMs": 1000
+  },
+  "records": {
+    "emit": [],
+    "read": []
+  },
+  "assets": {
+    "dir": "web",
+    "fallback": "index.html"
+  }
+}

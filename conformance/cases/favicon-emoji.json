@@ -1,0 +1,30 @@
+{
+  "id": "favicon-emoji",
+  "title": "An app whose icon is an emoji has it as an SVG favicon",
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-icon",
+      "id": "favicon-emoji",
+      "version": 1,
+      "icon": "💡",
+      "says": "an app whose icon is an emoji",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "favicon-emoji",
+      "as": "alice",
+      "path": "/favicon.ico",
+      "says": "its favicon is an SVG holding the emoji",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "content-type": "image/svg+xml"
+        },
+        "bodyIncludes": "💡"
+      }
+    }
+  ]
+}

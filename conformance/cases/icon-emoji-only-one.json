@@ -1,0 +1,78 @@
+{
+  "id": "icon-emoji-only-one",
+  "title": "An icon that is not exactly one emoji is ignored, and the app still installs",
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-icon",
+      "id": "icon-emoji-only-1",
+      "version": 1,
+      "icon": "hello",
+      "says": "an icon of text, which is not one emoji",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "icon-emoji-only-1",
+      "as": "alice",
+      "path": "/favicon.ico",
+      "says": "the app gets the host's image, not the text",
+      "expect": {
+        "status": 200,
+        "headerStartsWith": {
+          "content-type": "image/"
+        },
+        "bodyExcludes": "hello"
+      }
+    },
+    {
+      "action": "install",
+      "appDir": "probe-icon",
+      "id": "icon-emoji-only-2",
+      "version": 1,
+      "icon": "💡💡",
+      "says": "an icon of two emoji, which is not one emoji",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "icon-emoji-only-2",
+      "as": "alice",
+      "path": "/favicon.ico",
+      "says": "the app gets the host's image, not the text",
+      "expect": {
+        "status": 200,
+        "headerStartsWith": {
+          "content-type": "image/"
+        },
+        "bodyExcludes": "💡"
+      }
+    },
+    {
+      "action": "install",
+      "appDir": "probe-icon",
+      "id": "icon-emoji-only-3",
+      "version": 1,
+      "icon": "💡\u200b",
+      "says": "an icon of an emoji and a zero-width space, which is not one emoji",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "icon-emoji-only-3",
+      "as": "alice",
+      "path": "/favicon.ico",
+      "says": "the app gets the host's image, not the text",
+      "expect": {
+        "status": 200,
+        "headerStartsWith": {
+          "content-type": "image/"
+        },
+        "bodyExcludes": "💡"
+      }
+    }
+  ]
+}

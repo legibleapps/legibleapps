@@ -1,0 +1,53 @@
+{
+  "id": "favicon-icon",
+  "title": "An app's icon file is its favicon, with its own type",
+  "steps": [
+    {
+      "action": "install",
+      "appDir": "probe-icon",
+      "id": "favicon-icon-png",
+      "version": 1,
+      "icon": "icon.png",
+      "says": "an app whose icon is a .png",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "favicon-icon-png",
+      "as": "alice",
+      "path": "/favicon.ico",
+      "says": "its favicon is that file",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "content-type": "image/png"
+        }
+      }
+    },
+    {
+      "action": "install",
+      "appDir": "probe-icon",
+      "id": "favicon-icon-svg",
+      "version": 1,
+      "icon": "icon.svg",
+      "says": "an app whose icon is an .svg",
+      "expect": {
+        "installed": true
+      }
+    },
+    {
+      "app": "favicon-icon-svg",
+      "as": "alice",
+      "path": "/favicon.ico",
+      "says": "its favicon is that file",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "content-type": "image/svg+xml"
+        },
+        "bodyIncludes": "probe-icon-svg"
+      }
+    }
+  ]
+}
