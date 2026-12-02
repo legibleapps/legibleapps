@@ -28,7 +28,7 @@ export class App extends LegibleApp {
       // the barrier without waiting for it is caught. (Not a timer: the
       // contract doesn't promise setTimeout, and a probe that fails to start
       // fails every case.)
-      await this.env.RECORDS.list("probe-note/v1");
+      await this.env.RECORDS.list("example.probe.note");
       this.ready = "ready before the first request";
     });
   }
@@ -39,6 +39,7 @@ export class App extends LegibleApp {
     const url = new URL(request.url);
     const h = request.headers;
     const actor = h.get("legible-actor");
+    const user = JSON.parse(h.get("legible-user") ?? "null");
 
     switch (url.pathname) {
       // What reached the app.
@@ -133,7 +134,7 @@ export class App extends LegibleApp {
         this.#ensureLog();
         const row = this.ctx.storage.sql.exec("SELECT token FROM stash WHERE k = 'token'").toArray()[0];
         try {
-          await this.env.RECORDS.emit(row?.token, "probe-note/v1", { note: "with a saved token" });
+          await this.env.RECORDS.emit(row?.token, "example.probe.note", { note: "with a saved token" });
           return text("emitted");
         } catch (e) {
           return text(`refused: ${e.message}`, 403);
@@ -155,7 +156,7 @@ export class App extends LegibleApp {
       // Keyed records (docs/app-contract.md § Records).
       case "/records/put":
         try {
-          const r = await this.env.RECORDS.emit(actor, "probe-note/v1", { note: url.searchParams.get("note") }, { key: url.searchParams.get("key") });
+          const r = await this.env.RECORDS.emit(actor, "example.probe.note", { note: url.searchParams.get("note") }, { key: url.searchParams.get("key") });
           return Response.json({ key: r.key, replaced: r.replaced });
         } catch (e) {
           return text(`refused: ${e.message}`, 403);
@@ -169,8 +170,9 @@ export class App extends LegibleApp {
           large: { s: "\u00e9".repeat(140 * 1024) }, // 280 KiB as UTF-8, 140 Ki characters
         };
         try {
-          const r = await this.env.RECORDS.emit(actor, "probe-note/v1", bodies[url.searchParams.get("kind")]);
-          return Response.json({ body: r.body });
+          const r = await this.env.RECORDS.emit(actor, "example.probe.note", bodies[url.searchParams.get("kind")]);
+          const { a, n, u } = r.record;
+          return Response.json({ body: { a, n, u } });
         } catch (e) {
           return text(`refused: ${e.message}`, 403);
         }
@@ -178,7 +180,50 @@ export class App extends LegibleApp {
       case "/records/get":
         try {
           const r = await this.env.RECORDS.get(url.searchParams.get("type"), url.searchParams.get("key"));
-          return Response.json(r && { key: r.key, body: r.body });
+          return Response.json(r && { key: r.key, note: r.record.note, by: r.record.by?.emails?.[0], author: r.record.by_email });
+        } catch (e) {
+          return text(`refused: ${e.message}`, 403);
+        }
+      // Who is signed in, for a case to compare a stamped field with.
+      case "/whoami":
+        return Response.json({ email: user?.email ?? null });
+      // What the runtime writes into a record (§ Records): its own fields,
+      // the stamped ones, and the signature, judged against who asked.
+      case "/records/shape":
+        try {
+          const { record, key, seq } = await this.env.RECORDS.emit(actor, "example.probe.note", { note: "shape" }, { key: url.searchParams.get("key") ?? undefined });
+          const me = `${user.iss}|${user.sub}`;
+          return Response.json({
+            type: record.$type, version: record.version, id: record.id, key, seqOutside: typeof seq === "number" && !("seq" in record),
+            byIsMe: record.by?.emails?.[0] === user.email && record.by?.name === user.name && record.by?.identifiers?.[0]?.id === me,
+            byIdentifierSystem: record.by?.identifiers?.[0]?.system?.split(":")[0],
+            authorIsMe: record.by_email === user.email,
+            atIsATime: typeof record.at === "string" && !Number.isNaN(Date.parse(record.at)),
+            producedBy: record.produced_by, sourceSystem: record.source?.system,
+            signatureAlg: record.signature?.alg,
+            record,
+          });
+        } catch (e) {
+          return text(`refused: ${e.message}`, 403);
+        }
+      // A field the runtime writes, set by the app: refused.
+      case "/records/set": {
+        const field = url.searchParams.get("field");
+        const values = { by: { emails: ["someone@example.test"] }, by_email: "someone@example.test", at: "2020-01-01T00:00:00Z",
+          signature: { alg: "ed25519", publisher: "example.test", key: "k", value: "A".repeat(86) },
+          produced_by: { app: "elsewhere" }, source: { system: "elsewhere" }, $type: "example.probe.note", version: 1, id: "chosen" };
+        try {
+          await this.env.RECORDS.emit(actor, "example.probe.note", { note: "set", [field]: values[field] });
+          return text("emitted");
+        } catch (e) {
+          return text(`refused: ${e.message}`, 403);
+        }
+      }
+      // A record that fails its schema: note must be a string.
+      case "/records/invalid":
+        try {
+          await this.env.RECORDS.emit(actor, "example.probe.note", { note: 42 });
+          return text("emitted");
         } catch (e) {
           return text(`refused: ${e.message}`, 403);
         }
@@ -396,7 +441,7 @@ export default {
   async scheduled(info, env) {
     const attempt = async (token) => {
       try {
-        await env.RECORDS.emit(token, "probe-note/v1", { note: "from a scheduled run" });
+        await env.RECORDS.emit(token, "example.probe.note", { note: "from a scheduled run" });
         return "emitted";
       } catch (e) {
         return `refused: ${e.message}`;

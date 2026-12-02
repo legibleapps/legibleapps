@@ -270,17 +270,18 @@ function buildTypst(dir, typst) {
 // schema's file, schemas/<type>/v<version>.json in the app's folder; the
 // bundle carries the schema itself in its place. (tech.monorail.* types
 // use the platform's own: a deploy refuses one that lists a schema.)
-function streamSchemas(dir, streams) {
+// The same for manifest.records.emit[] and .read[] (contract § Records).
+function streamSchemas(dir, streams, what = (s) => `stream ${s.name}`) {
   if (!Array.isArray(streams)) return streams;
   return streams.map((s) => {
     if (typeof s?.schema !== "string") return s;
     if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s.type ?? "") || !Number.isInteger(s.version) || s.version < 1) {
-      throw new Error(`legible-app.json: stream ${s.name}: a schema needs a type identifier and a positive version`);
+      throw new Error(`legible-app.json: ${what(s)}: a schema needs a type identifier and a positive version`);
     }
     const want = `schemas/${s.type}/v${s.version}.json`;
-    if (s.schema !== want) throw new Error(`legible-app.json: stream ${s.name}: schema must be ${want}`);
+    if (s.schema !== want) throw new Error(`legible-app.json: ${what(s)}: schema must be ${want}`);
     const file = join(dir, want);
-    if (!existsSync(file)) throw new Error(`legible-app.json: stream ${s.name}: ${want} does not exist`);
+    if (!existsSync(file)) throw new Error(`legible-app.json: ${what(s)}: ${want} does not exist`);
     let schema;
     try {
       schema = JSON.parse(readFileSync(file, "utf8"));
@@ -341,6 +342,9 @@ export async function buildApp(appDir) {
   const dir = resolve(appDir);
   const manifest = JSON.parse(readFileSync(join(dir, "legible-app.json"), "utf8"));
   if (manifest.streams !== undefined) manifest.streams = streamSchemas(dir, manifest.streams);
+  for (const list of ["emit", "read"]) {
+    if (manifest.records?.[list] !== undefined) manifest.records[list] = streamSchemas(dir, manifest.records[list], (r) => `records.${list} ${r.type}`);
+  }
   const files = buildAssets(dir, manifest.assets);
   if (manifest.nativeApps !== undefined) {
     const why = nativeAppsError(manifest.nativeApps);

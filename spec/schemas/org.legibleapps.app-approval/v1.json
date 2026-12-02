@@ -1,0 +1,178 @@
+{
+  "$id": "https://legibleapps.org/schemas/org.legibleapps.app-approval/v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A signer's approval of a signed release of a Legible App, which the host then installs. Written and signed by the host, never by an app (app contract § Records; runtime profiles § releases/1).",
+  "examples": [
+    {
+      "$type": "org.legibleapps.app-approval",
+      "app": "policies",
+      "at": "2026-12-01T15:04:05Z",
+      "authority": {
+        "audience": "staff"
+      },
+      "bundle_hash": "3f0a9c1d2e4b5a6978c0d1e2f3a4b5c6d7e8f90112233445566778899aabbccd",
+      "by": {
+        "emails": [
+          "ana@acme.example"
+        ],
+        "name": "Ana Lima"
+      },
+      "id": "policies-12",
+      "key": "2026-11",
+      "publisher": "acme.example",
+      "release": "Policies 12",
+      "sequence": 12,
+      "signature": {
+        "alg": "ed25519",
+        "key": "9f86d081884c7d65",
+        "publisher": "outpost.acme.example",
+        "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "version": 1,
+      "wider": []
+    }
+  ],
+  "properties": {
+    "$type": {
+      "const": "org.legibleapps.app-approval"
+    },
+    "app": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug",
+      "description": "The app's id."
+    },
+    "at": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime",
+      "description": "When it was approved. Stamped.",
+      "x-stamp": "at"
+    },
+    "authority": {
+      "description": "What the app may do, as the approval page showed the signer.",
+      "type": "object"
+    },
+    "bundle_hash": {
+      "description": "The SHA-256 of the app's bundle (app contract § The bundle and its hash).",
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "by": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/personMatch",
+      "description": "The signer who approved. Stamped - the host fills it from the signer's sign-in.",
+      "x-stamp": "actor"
+    },
+    "dependencies": {
+      "description": "The release's packages and known advisories, as checked for the page, when it carried an SBOM.",
+      "type": "object"
+    },
+    "id": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug",
+      "description": "<app>-<sequence>, such as policies-12."
+    },
+    "key": {
+      "description": "The id of the publisher's key that signed it.",
+      "type": "string"
+    },
+    "produced_by": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/produced_by"
+    },
+    "publisher": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain",
+      "description": "Whose key signed the release."
+    },
+    "release": {
+      "description": "The release's text, as its publisher wrote it.",
+      "type": "string"
+    },
+    "replaces": {
+      "description": "What was installed before, when something was.",
+      "properties": {
+        "bundle_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "publisher": {
+          "anyOf": [
+            {
+              "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its publisher; null when it was installed with no release."
+        }
+      },
+      "required": [
+        "bundle_hash",
+        "publisher"
+      ],
+      "type": "object"
+    },
+    "sequence": {
+      "description": "The release's number, which rises with each release of the app.",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "signature": {
+      "description": "The host's signature over this record. Ed25519 over \"org.legibleapps.app-approval v1\" and a newline, then the record's content line without the signature field (Legible Records § Content lines), by the key named here in the host's key set.",
+      "properties": {
+        "alg": {
+          "examples": [
+            "ed25519"
+          ],
+          "type": "string"
+        },
+        "key": {
+          "description": "The key's id in that key set.",
+          "type": "string"
+        },
+        "publisher": {
+          "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain",
+          "description": "The host's hostname, whose key set holds the key."
+        },
+        "value": {
+          "description": "The 64-byte signature, in canonical base64url without padding.",
+          "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "alg",
+        "key",
+        "publisher",
+        "value"
+      ],
+      "type": "object"
+    },
+    "source": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/source"
+    },
+    "version": {
+      "const": 1
+    },
+    "wider": {
+      "description": "What this release may do that the installed one couldn't, in the page's words.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "$type",
+    "version",
+    "app",
+    "at",
+    "authority",
+    "bundle_hash",
+    "by",
+    "id",
+    "key",
+    "publisher",
+    "release",
+    "sequence",
+    "signature",
+    "wider"
+  ],
+  "title": "app-approval",
+  "type": "object"
+}

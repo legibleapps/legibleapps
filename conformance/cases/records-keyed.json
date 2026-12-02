@@ -39,15 +39,13 @@
     {
       "app": "probe",
       "as": "alice",
-      "path": "/records/get?type=probe-note/v1&key=k-one",
+      "path": "/records/get?type=example.probe.note&key=k-one",
       "says": "and get finds the new one",
       "expect": {
         "status": 200,
         "json": {
           "key": "k-one",
-          "body": {
-            "note": "two"
-          }
+          "note": "two"
         }
       }
     },

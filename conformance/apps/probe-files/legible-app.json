@@ -10,8 +10,10 @@
   "records": {
     "emit": [
       {
-        "type": "probe-note/v1",
-        "tier": "staff"
+        "type": "example.probe.note",
+        "version": 1,
+        "tier": "staff",
+        "schema": "schemas/example.probe.note/v1.json"
       }
     ],
     "read": []

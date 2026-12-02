@@ -10,16 +10,24 @@
   "records": {
     "emit": [
       {
-        "type": "probe-note/v1",
-        "tier": "staff"
+        "type": "example.probe.note",
+        "version": 1,
+        "tier": "staff",
+        "schema": "schemas/example.probe.note/v1.json"
       },
       {
-        "type": "probe-decision/v1",
-        "tier": "signer"
+        "type": "example.probe.decision",
+        "version": 1,
+        "tier": "signer",
+        "schema": "schemas/example.probe.decision/v1.json"
       }
     ],
     "read": [
-      "probe-note/v1"
+      {
+        "type": "example.probe.note",
+        "version": 1,
+        "schema": "schemas/example.probe.note/v1.json"
+      }
     ]
   },
   "schedule": {

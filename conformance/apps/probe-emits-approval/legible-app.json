@@ -4,5 +4,14 @@
   "version": 1,
   "compatibilityDate": "2026-01-01",
   "audience": "staff",
-  "records": { "emit": [{ "type": "app-approval/v2", "tier": "staff" }], "read": [] }
+  "records": {
+    "emit": [
+      {
+        "type": "org.legibleapps.app-approval",
+        "version": 2,
+        "tier": "staff"
+      }
+    ],
+    "read": []
+  }
 }

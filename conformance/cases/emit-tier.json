@@ -6,7 +6,7 @@
       "app": "probe",
       "as": "alice",
       "method": "POST",
-      "path": "/emit?type=probe-decision/v1",
+      "path": "/emit?type=example.probe.decision",
       "headers": {
         "origin": "{app}"
       },
@@ -20,7 +20,7 @@
       "app": "probe",
       "as": "sam",
       "method": "POST",
-      "path": "/emit?type=probe-decision/v1",
+      "path": "/emit?type=example.probe.decision",
       "headers": {
         "origin": "{app}"
       },
@@ -34,7 +34,7 @@
       "app": "probe",
       "as": "alice",
       "method": "POST",
-      "path": "/emit?type=probe-note/v1",
+      "path": "/emit?type=example.probe.note",
       "headers": {
         "origin": "{app}"
       },

@@ -36,7 +36,7 @@ export class App extends LegibleApp {
       // Only a native app may call this one's path, whatever the id.
       case "/emit":
         try {
-          await this.env.RECORDS.emit(h.get("legible-actor"), "probe-note/v1", { note: "from a native app" });
+          await this.env.RECORDS.emit(h.get("legible-actor"), "example.probe.note", { note: "from a native app" });
           return text("emitted");
         } catch (e) {
           return text(`refused: ${e.message}`, 403);

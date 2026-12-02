@@ -1,0 +1,78 @@
+{
+  "id": "records-stamps",
+  "title": "A stamped actor field is whoever last wrote the record; a stamped author field keeps who created it",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/whoami",
+      "says": "alice's email",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "alice-email": "email"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "path": "/whoami",
+      "says": "sam's email",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "sam-email": "email"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/put?key=st-one&note=first",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "alice creates it",
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "st-one",
+          "replaced": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/records/put?key=st-one&note=second",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "sam replaces it",
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "st-one",
+          "replaced": true
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=st-one",
+      "says": "by is sam now; the author is still alice",
+      "expect": {
+        "status": 200,
+        "json": {
+          "note": "second",
+          "by": "{var:sam-email}",
+          "author": "{var:alice-email}"
+        }
+      }
+    }
+  ]
+}

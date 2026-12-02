@@ -21,7 +21,7 @@
     {
       "app": "probe",
       "as": "alice",
-      "path": "/records/remove?type=probe-note/v1&key=k-gone",
+      "path": "/records/remove?type=example.probe.note&key=k-gone",
       "says": "not in a GET: no actor token",
       "expect": {
         "status": 403,
@@ -46,7 +46,7 @@
       "app": "probe",
       "as": "alice",
       "method": "POST",
-      "path": "/records/remove?type=probe-decision/v1&key=k-gone",
+      "path": "/records/remove?type=example.probe.decision&key=k-gone",
       "headers": {
         "origin": "{app}"
       },
@@ -60,7 +60,7 @@
       "app": "probe",
       "as": "alice",
       "method": "POST",
-      "path": "/records/remove?type=probe-note/v1&key=k-gone",
+      "path": "/records/remove?type=example.probe.note&key=k-gone",
       "headers": {
         "origin": "{app}"
       },
@@ -76,7 +76,7 @@
       "app": "probe",
       "as": "alice",
       "method": "POST",
-      "path": "/records/remove?type=probe-note/v1&key=k-gone",
+      "path": "/records/remove?type=example.probe.note&key=k-gone",
       "headers": {
         "origin": "{app}"
       },
@@ -91,7 +91,7 @@
     {
       "app": "probe",
       "as": "alice",
-      "path": "/records/get?type=probe-note/v1&key=k-gone",
+      "path": "/records/get?type=example.probe.note&key=k-gone",
       "says": "get finds nothing",
       "expect": {
         "status": 200,

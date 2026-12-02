@@ -1,5 +1,5 @@
 // Installed by the emit-reserved-types case, never at start: it declares
-// app-approval/v2, a type the runtime keeps for itself at every version, so a
+// org.legibleapps.app-approval at version 2, a type the runtime keeps for itself at every version, so a
 // deploy refuses it.
 import { LegibleApp } from "legible:app";
 

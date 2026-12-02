@@ -5,7 +5,7 @@
     {
       "app": "probe",
       "as": "alice",
-      "path": "/records/get?type=probe-decision/v1&key=anything",
+      "path": "/records/get?type=example.probe.decision&key=anything",
       "says": "not a type the app may read",
       "expect": {
         "status": 403,
@@ -15,7 +15,7 @@
     {
       "app": "probe",
       "as": "alice",
-      "path": "/records/get?type=probe-note/v1&key=no-such-key",
+      "path": "/records/get?type=example.probe.note&key=no-such-key",
       "says": "a key with no record",
       "expect": {
         "status": 200,

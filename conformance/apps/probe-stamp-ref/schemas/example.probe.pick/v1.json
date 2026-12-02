@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pick",
+  "type": "object",
+  "required": [
+    "$type",
+    "version",
+    "id"
+  ],
+  "properties": {
+    "$type": {
+      "const": "example.probe.pick"
+    },
+    "version": {
+      "const": 1
+    },
+    "id": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug"
+    },
+    "by": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/refString",
+      "x-stamp": "actor"
+    }
+  }
+}

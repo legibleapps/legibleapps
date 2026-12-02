@@ -128,7 +128,7 @@ Each entry has at least these fields, and may have more:
 | `who` | The person: an object with at least their `sub`, and perhaps more of who they are (an `iss`, a `name`, a `tier`); `null` for nobody (a failed sign-in, a native app's request, an enrollment by token) |
 | `app` | The app's id, or `null` |
 | `method`, `path`, `status` | The request's method, its path without the query string, and the status it was answered with; `null` where there was no request of the person's (a record change is made by the app) |
-| `note` | For `record`, `replaced <type>:<key>` or `removed <type>:<key>`, the type without its version (`probe-note`); for `enroll`, the native app's id and how it enrolled (`na_… via token Jamf`); for `native-refused`, the native app's id if it gave a known one, and why; otherwise text the kind defines, or `null` |
+| `note` | For `record`, `replaced <type>:<key>` or `removed <type>:<key>`, the type's identifier (`example.probe.note`); for `enroll`, the native app's id and how it enrolled (`na_… via token Jamf`); for `native-refused`, the native app's id if it gave a known one, and why; otherwise text the kind defines, or `null` |
 | `count`, `first_at`, `last_at` | How many times this entry happened, and when first and last (ISO 8601). A runtime may fold a repeated read (the same person, app, method, path and status) into one entry and count it, over a window of its own choosing; it never folds a write |
 
 An entry is in the export within five seconds of the request that made it
@@ -277,8 +277,8 @@ with the publisher's key, as the CLI's `release` packs one
 its hash) and its static files as attachments, and a `software-release`
 record naming the app (`product`), a whole-number `sequence` and the
 release's text. The record's `platform` is `{ "name": "legible-app",
-"contract": 1 }`, and a runtime refuses a release for another platform or
-contract; its `artifact` is the bundle, with the media type
+"contract": 2 }`, and a runtime refuses a release for another platform or
+contract, saying `needs app contract <n>`; its `artifact` is the bundle, with the media type
 `application/vnd.legibleapps.app+json`, and a fixture the release carries
 has `application/vnd.legibleapps.fixture+json`. The runner packs the cases' releases itself, so a runtime
 needs no tooling of its own. The record also names an `sbom` attachment
@@ -312,7 +312,7 @@ the other words of a refusal are the runtime's own.
 | `GET /api/releases`, `?status=pending` | The releases kept (all, or those pending), as a JSON list, each naming its `product` |
 | `GET /releases/<id>` | The release's page: `200` for a signer, `403` for staff. While the release can be approved, the page has a form whose `action` is `/releases/<id>/approve`; a signer approves by sending its `input`s, as a browser would |
 | `POST /releases/<id>/approve` | The form, URL-encoded, with the host's origin: `200` once approved and installed. Staff get `403` |
-| `GET /api/records?type=app-approval/v1` | The host's records export: `{ records: [...] }`, each an envelope with `type`, `actor`, `provenance`, `signature` and `body` |
+| `GET /api/records?type=org.legibleapps.app-approval` | The host's records export: `{ records: [...] }`, each a record as the app contract's § Records gives it |
 
 An upload is refused with:
 
@@ -339,8 +339,9 @@ install, such as a race with another approval, reaches it.
 | Guarantee | Cases |
 |---|---|
 | Only a signer pins a publisher's keys. A release is taken only if its bundle verifies and a key a signer pinned for its publisher signed it; an unsigned, changed or unpinned one is refused, and nothing of it is kept | [releases-signed-only](../conformance/cases/releases-signed-only.json) |
+| A release whose record names another version of the app contract than the runtime's is refused, saying `needs app contract <n>` | [releases-contract](../conformance/cases/releases-contract.json) |
 | Nothing from a release runs or is served until a signer approves it from its page: its app's hostname is no app's until then, staff can't approve it, and neither can a page on another origin | [releases-pending-until-approved](../conformance/cases/releases-pending-until-approved.json) |
-| An approval is an `app-approval/v1` record, signed as the signer who approved, from the runtime itself (`provenance.app` `host`), whose body names the `app`, `publisher`, `sequence` and `bundleHash`. Its signature verifies against the host's key set, as the app contract's § Records says of every record | [releases-approval-record](../conformance/cases/releases-approval-record.json) |
+| An approval is an `org.legibleapps.app-approval` record (its schema in `spec/schemas/`), from the runtime itself (`produced_by.app` `host`), with the signer who approved stamped as `by`, naming the `app`, `publisher`, `sequence` and `bundle_hash`. Its `signature` verifies against the host's key set, as the app contract's § A record's signature says | [releases-approval-record](../conformance/cases/releases-approval-record.json) |
 | A release's sequence and its app's `version` must rise above what is installed when it is uploaded; installing a release supersedes every pending release of that app with a lower sequence, and its app's `version` must still rise when it is approved; a release of an app installed from another publisher is refused | [releases-rising](../conformance/cases/releases-rising.json) |
 | An approval from a page shown while another app was installed than now is refused, and nothing changes; from the page shown again, it is approved | [releases-page-binding](../conformance/cases/releases-page-binding.json) |
 | An app installed from a release is replaced only by another approved release: a deploy over it is refused, with a message that includes `install a release` | [releases-bound](../conformance/cases/releases-bound.json) |

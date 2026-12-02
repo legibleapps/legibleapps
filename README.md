@@ -19,7 +19,7 @@ able to do before you let it run:
 
 | Folder | What it is |
 |---|---|
-| [`spec/`](spec/) | The app contract, the runtime profiles, and the Workers API an app may use |
+| [`spec/`](spec/) | The app contract, the runtime profiles, the Workers API an app may use, and the schemas of the host's own records (`spec/schemas/`, `org.legibleapps.*`) |
 | [`conformance/`](conformance/) | The cases a runtime must pass, the probe apps, and the runner |
 | [`bench/`](bench/) | The same workloads on any runtime, timed from outside |
 | [`sdk/`](sdk/) | `@legibleapps/sdk`: helpers an app may bundle (`html`, `markdown`) |

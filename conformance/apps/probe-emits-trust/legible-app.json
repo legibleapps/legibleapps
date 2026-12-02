@@ -4,5 +4,14 @@
   "version": 1,
   "compatibilityDate": "2026-01-01",
   "audience": "staff",
-  "records": { "emit": [{ "type": "publisher-trust/v3", "tier": "signer" }], "read": [] }
+  "records": {
+    "emit": [
+      {
+        "type": "org.legibleapps.publisher-trust",
+        "version": 3,
+        "tier": "signer"
+      }
+    ],
+    "read": []
+  }
 }

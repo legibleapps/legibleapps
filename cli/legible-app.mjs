@@ -57,15 +57,21 @@ const one = (o, k, env) => (o[k]?.[0] ?? process.env[env]);
 function canonicalJson(value) {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  const keys = Object.keys(value).filter((k) => value[k] !== undefined).sort();
+  const keys = Object.keys(value).filter((k) => value[k] !== undefined)
+    .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
   return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(",")}}`;
 }
 
-function verifies(key, envelope, signature) {
+// A record's own signature (app contract § A record's signature): Ed25519 by
+// key over "<$type> v<version>\n" and the record's content line without
+// signature (Legible Records' canonical form, without produced_by and source).
+function verifies(key, record) {
+  const { signature, produced_by, source, ...content } = record;
   if (key.alg !== "ed25519" || typeof signature?.value !== "string") return false;
   try {
     const pub = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: key.public_key }, format: "jwk" });
-    return verify(null, Buffer.from(canonicalJson(envelope)), pub, Buffer.from(signature.value, "base64url"));
+    const message = `${record.$type} v${record.version}\n${canonicalJson(content)}`;
+    return verify(null, Buffer.from(message), pub, Buffer.from(signature.value, "base64url"));
   } catch {
     return false; // a public key that isn't one
   }
@@ -147,23 +153,27 @@ export async function run(argv, commands = {}) {
     return;
   }
   if (cmd === "verify") {
-    // Each record against the key its keyId names in the key set: an active
-    // or retired key verifies; a revoked or unknown one is INVALID.
+    // Each record that carries its own signature, against the key it names
+    // in the key set: an active or retired key verifies; a revoked or unknown
+    // one is INVALID. A record of a type without a signature field isn't
+    // signed record by record, and is counted apart.
     const records = JSON.parse(readFileSync(target, "utf8"));
     const set = await call(url, null, "/api/keys");
     const keys = new Map(set.keys.map((k) => [k.id, k]));
     const covers = new Map(set.keys.map((k) => [k.id, 0]));
+    const signed = records.filter((r) => r.signature !== undefined);
     let bad = 0;
-    for (const r of records) {
-      const { signature, seq, ...envelope } = r;
-      const key = keys.get(signature?.keyId);
-      covers.set(signature?.keyId, (covers.get(signature?.keyId) ?? 0) + 1);
-      const why = !key ? `unknown key ${signature?.keyId}`
-        : key.revoked_at ? `revoked key ${key.id}`
-          : !verifies(key, envelope, signature) ? `bad signature by ${key.id}` : null;
-      if (why) { bad++; console.log(`INVALID ${r.id} ${r.type} (${why})`); }
+    for (const r of signed) {
+      const keyId = r.signature?.key;
+      const key = keys.get(keyId);
+      covers.set(keyId, (covers.get(keyId) ?? 0) + 1);
+      const why = r.signature?.publisher !== set.publisher ? `signed for ${r.signature?.publisher}, not ${set.publisher}`
+        : !key ? `unknown key ${keyId}`
+          : key.revoked_at ? `revoked key ${key.id}`
+            : !verifies(key, r) ? `bad signature by ${key.id}` : null;
+      if (why) { bad++; console.log(`INVALID ${r.$type} ${r.id} (${why})`); }
     }
-    console.log(`${records.length - bad}/${records.length} records verified against the key set of ${set.publisher}`);
+    console.log(`${signed.length - bad}/${signed.length} signed records verified against the key set of ${set.publisher}${records.length > signed.length ? `; ${records.length - signed.length} of types not signed record by record` : ""}`);
     for (const [id, n] of covers) {
       const k = keys.get(id);
       const state = !k ? "unknown" : k.revoked_at ? "revoked" : k.retired_at ? "retired" : "active";

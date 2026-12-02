@@ -17,7 +17,7 @@
     {
       "app": "probe",
       "as": "sam",
-      "path": "/emit?type=probe-note/v1",
+      "path": "/emit?type=example.probe.note",
       "says": "so an emit in a GET is refused",
       "expect": {
         "status": 403,

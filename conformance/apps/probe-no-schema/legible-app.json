@@ -1,0 +1,20 @@
+{
+  "id": "probe-no-schema",
+  "title": "Conformance probe: probe-no-schema",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "limits": {
+    "cpuMs": 1000
+  },
+  "records": {
+    "emit": [
+      {
+        "type": "example.probe.unschemed",
+        "version": 1,
+        "tier": "staff"
+      }
+    ],
+    "read": []
+  }
+}

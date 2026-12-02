@@ -21,15 +21,15 @@ function app(people, records) {
 
 test("loads people and records, with each record's person filled in", () => {
   const dir = app(PEOPLE, [
-    `{"type":"roster/v1","as":"sam","body":{"people":[]}}`,
+    `{"type":"tech.monorail.people.roster","as":"sam","fields":{"people":[]}}`,
     ``,
-    `{"id":"0a000000-0000-4000-8000-000000000001","type":"policy-acknowledgment/v1","as":"alice","body":{"policyId":"x"}}`,
+    `{"key":"access-control-alice","type":"tech.monorail.policy.acknowledgment","as":"alice","fields":{"policy":{"type":"tech.monorail.policy.document","key":"access-control"}}}`,
   ].join("\n"));
   const f = loadFixture(dir, "small");
   assert.deepEqual(f.people, PEOPLE);
   assert.equal(f.records.length, 2);
-  assert.deepEqual(f.records[0], { type: "roster/v1", as: PEOPLE[0], body: { people: [] } });
-  assert.equal(f.records[1].id, "0a000000-0000-4000-8000-000000000001");
+  assert.deepEqual(f.records[0], { type: "tech.monorail.people.roster", as: PEOPLE[0], fields: { people: [] } });
+  assert.equal(f.records[1].key, "access-control-alice");
   assert.equal(f.records[1].as.sub, "alice");
 });
 
@@ -51,11 +51,12 @@ test("refuses two people with the same sub", () => {
 });
 
 test("says which line of records.jsonl is wrong", () => {
-  assert.throws(() => loadFixture(app(PEOPLE, `{"type":"roster/v1","as":"sam","body":{}}\n{not json`), "small"), /records\.jsonl line 2: not JSON/);
-  assert.throws(() => loadFixture(app(PEOPLE, `{"type":"roster/v1","as":"bob","body":{}}`), "small"), /records\.jsonl line 1: no person "bob" in people\.json/);
-  assert.throws(() => loadFixture(app(PEOPLE, `{"as":"sam","body":{}}`), "small"), /records\.jsonl line 1: needs a type/);
-  assert.throws(() => loadFixture(app(PEOPLE, `{"type":"roster/v1","as":"sam","body":[]}`), "small"), /records\.jsonl line 1: body must be an object/);
-  assert.throws(() => loadFixture(app(PEOPLE, `{"id":"aup-v1","type":"roster/v1","as":"sam","body":{}}`), "small"), /records\.jsonl line 1: id must be a UUID/);
+  const R = "tech.monorail.people.roster";
+  assert.throws(() => loadFixture(app(PEOPLE, `{"type":"${R}","as":"sam","fields":{}}\n{not json`), "small"), /records\.jsonl line 2: not JSON/);
+  assert.throws(() => loadFixture(app(PEOPLE, `{"type":"${R}","as":"bob","fields":{}}`), "small"), /records\.jsonl line 1: no person "bob" in people\.json/);
+  assert.throws(() => loadFixture(app(PEOPLE, `{"as":"sam","fields":{}}`), "small"), /records\.jsonl line 1: needs a type/);
+  assert.throws(() => loadFixture(app(PEOPLE, `{"type":"${R}","as":"sam","fields":[]}`), "small"), /records\.jsonl line 1: fields must be an object/);
+  assert.throws(() => loadFixture(app(PEOPLE, `{"type":"${R}","as":"sam","fields":{},"key":"Not A Key"}`), "small"), /records\.jsonl line 1: key must be/);
 });
 
 test("sign-in link carries the person and lands on the app", () => {

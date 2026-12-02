@@ -1,0 +1,21 @@
+{
+  "id": "probe-stamp-ref",
+  "title": "Conformance probe: probe-stamp-ref",
+  "version": 1,
+  "compatibilityDate": "2026-01-01",
+  "audience": "staff",
+  "limits": {
+    "cpuMs": 1000
+  },
+  "records": {
+    "emit": [
+      {
+        "type": "example.probe.pick",
+        "version": 1,
+        "tier": "staff",
+        "schema": "schemas/example.probe.pick/v1.json"
+      }
+    ],
+    "read": []
+  }
+}

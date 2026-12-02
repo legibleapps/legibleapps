@@ -21,7 +21,7 @@ export class App extends LegibleApp {
     // Signs with whatever token it is given: a case gives it another app's.
     if (url.pathname === "/api/emit-with" && request.method === "POST") {
       try {
-        await this.env.RECORDS.emit(await request.text(), "probe-note/v1", { note: "with another app's token" });
+        await this.env.RECORDS.emit(await request.text(), "example.probe.note", { note: "with another app's token" });
         return new Response("emitted");
       } catch (e) {
         return new Response(`refused: ${e.message}`, { status: 403 });

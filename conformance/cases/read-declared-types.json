@@ -15,7 +15,7 @@
     {
       "app": "probe",
       "as": "alice",
-      "path": "/read?type=probe-note/v1",
+      "path": "/read?type=example.probe.note",
       "says": "a declared type is read",
       "expect": {
         "status": 200,
