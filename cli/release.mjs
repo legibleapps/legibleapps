@@ -88,7 +88,7 @@ export function packFixtures(appDir, manifest) {
 // source is "URL@COMMIT": the record's source refs, system git. say, if
 // given, is told what each fixture packed. contract is the app contract the
 // release says it needs: this one's by default (another only for tests).
-export async function packRelease({ appDir, secretKey, sequence, release, notes, source, contract = CONTRACT, say = () => {} }) {
+export async function packReleaseWithWarnings({ appDir, secretKey, sequence, release, notes, source, contract = CONTRACT, say = () => {} }) {
   const built = await buildApp(appDir);
   const bundleJson = readFileSync(`${built.dir}/bundle.json`);
   // The SBOM build wrote, signed with the release so a host can check what the app is made of.
@@ -120,6 +120,11 @@ export async function packRelease({ appDir, secretKey, sequence, release, notes,
   return { zip: secretKey ? signBundle(zip, secretKey) : zip, warnings: built.warnings };
 }
 
+// packReleaseWithWarnings's zip alone.
+export async function packRelease(o) {
+  return (await packReleaseWithWarnings(o)).zip;
+}
+
 const val = (o, k) => {
   const v = o[k]?.at(-1); // the last of a repeated flag wins
   if (v === true) throw new Error(`--${k} needs a value`);
@@ -148,7 +153,7 @@ export async function release(o) {
   if (!/^[1-9][0-9]*$/.test(sequence)) throw new Error("--sequence must be a positive integer");
   const { source, secretKey, notes } = releaseInputs(o, keyFile);
   const packed = [];
-  const { zip, warnings } = await packRelease({ appDir: dir, secretKey, sequence, release, notes, source, say: (line) => packed.push(line) });
+  const { zip, warnings } = await packReleaseWithWarnings({ appDir: dir, secretKey, sequence, release, notes, source, say: (line) => packed.push(line) });
   const bundle = Bundle.open(zip);
   const publisher = bundle.signedBy().publisher;
   bundle.free();
@@ -239,7 +244,7 @@ export async function publish(o, { url, token, call }) {
   }
 
   const packed = [];
-  const { zip, warnings } = await packRelease({ appDir: dir, secretKey, sequence, release, notes, source, say: (line) => packed.push(line) });
+  const { zip, warnings } = await packReleaseWithWarnings({ appDir: dir, secretKey, sequence, release, notes, source, say: (line) => packed.push(line) });
   const out = val(o, "o");
   if (out) writeFileSync(out, zip);
   console.log(`${out ? `${out}: ` : ""}${key.publisher}/${product} ${release} (sequence ${sequence})`);
