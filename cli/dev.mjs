@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { buildApp, SDK_DIR } from "./build.mjs";
+import { buildApp, printWarnings, SDK_DIR } from "./build.mjs";
 import { deployBundle } from "./deploy.mjs";
 import { runtimeDir } from "./runtime.mjs";
 
@@ -241,7 +241,7 @@ export async function dev(appDirs, { fixture } = {}) {
       a.id = built.manifest.id;
       const r = await deployBundle(URL_BASE, TOKEN, built.dir, "/api/dev/apps");
       say(`deployed ${r.id} (${r.bundleHash.slice(0, 12)})${r.files ? `, ${r.files} files` : ""}`);
-      for (const w of r.warnings ?? []) console.error(`warning: ${w}`);
+      printWarnings(built.warnings, r.warnings);
     };
 
     for (const a of apps) {

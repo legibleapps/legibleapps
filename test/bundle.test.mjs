@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildApp } from "../cli/build.mjs";
+import { buildApp, printWarnings } from "../cli/build.mjs";
 import { assetPathError, bundleHashOf, contentTypeOf, nativeAppsError, typstPathError } from "../cli/lib/bundle.js";
 
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -158,4 +158,17 @@ test("a build with a square icon file, an emoji or no icon has no warnings", asy
   assert.deepEqual((await buildIcon("icon.png", { "icon.png": png(16, 16) })).warnings, []);
   assert.deepEqual((await buildIcon("💡")).warnings, []);
   assert.deepEqual((await buildIcon(undefined)).warnings, []);
+});
+
+test("printWarnings writes each distinct warning once to stderr, in order, local first", () => {
+  const lines = [];
+  const write = console.error;
+  console.error = (line) => lines.push(line);
+  try {
+    printWarnings(["icon: a.png is not square (32×16)", "icon: b is not in files"], ["icon: b is not in files", "icon: host says"]);
+    printWarnings([], undefined);
+  } finally {
+    console.error = write;
+  }
+  assert.deepEqual(lines, ["warning: icon: a.png is not square (32×16)", "warning: icon: b is not in files", "warning: icon: host says"]);
 });

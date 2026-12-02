@@ -348,6 +348,12 @@ async function iconWarnings(manifest, files, assets) {
   return shape ? [shape] : [];
 }
 
+// Prints each distinct warning once on stderr, in order: the build's, then the
+// host's (a host that doesn't know icons sends none).
+export function printWarnings(...lists) {
+  for (const w of new Set(lists.flatMap((l) => l ?? []))) console.error(`warning: ${w}`);
+}
+
 // Builds into <app>/.legible-app and returns { dir: that folder, manifest, code, assets, sbom, warnings }.
 export async function buildApp(appDir) {
   const dir = resolve(appDir);
