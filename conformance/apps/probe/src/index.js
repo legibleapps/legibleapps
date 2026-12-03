@@ -342,25 +342,31 @@ export class App extends LegibleApp {
           update: "UPDATE sqlite_master SET sql = 'CREATE TABLE schema_kept (k INTEGER, forged)' WHERE name = 'schema_kept'",
           delete: "DELETE FROM sqlite_master WHERE name = 'schema_kept'",
         });
-        // A fresh index each time, so a write that got through can't spoil the next run.
+        // A fresh index each time, so a write that got through can't spoil the
+        // next run. Under a new name rather than after DROP TABLE: SQLite
+        // refuses a DROP while any statement on the connection is still
+        // pending ("database table is locked"), and whether one is depends
+        // on when an earlier request's cursor was collected.
+        const fts = `shadow_fts_${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
         const made = outcome(() => {
-          sql.exec("DROP TABLE IF EXISTS shadow_fts");
-          sql.exec("CREATE VIRTUAL TABLE shadow_fts USING fts5(body)");
-          sql.exec("INSERT INTO shadow_fts (body) VALUES ('conformance probe')");
+          sql.exec(`CREATE VIRTUAL TABLE ${fts} USING fts5(body)`);
+          sql.exec(`INSERT INTO ${fts} (body) VALUES ('conformance probe')`);
         });
-        let shadowTables = "no FTS5 here";
+        // Only a SQLite without the module has no FTS5; any other failure is
+        // said as it is, so it can't pass for "no FTS5 here".
+        let shadowTables = /no such module: fts5/i.test(made.error ?? "") ? "no FTS5 here" : `no index: ${made.error}`;
         if (made.ok) {
           const refused = refusedAll({
-            insert: "INSERT INTO shadow_fts_data (id, block) VALUES (99999, x'00')",
-            update: "UPDATE shadow_fts_data SET block = x'00'",
-            delete: "DELETE FROM shadow_fts_data",
-            content: "UPDATE shadow_fts_content SET c0 = 'changed underneath'",
-            config: "INSERT OR REPLACE INTO shadow_fts_config (k, v) VALUES ('version', 0)",
+            insert: `INSERT INTO ${fts}_data (id, block) VALUES (99999, x'00')`,
+            update: `UPDATE ${fts}_data SET block = x'00'`,
+            delete: `DELETE FROM ${fts}_data`,
+            content: `UPDATE ${fts}_content SET c0 = 'changed underneath'`,
+            config: `INSERT OR REPLACE INTO ${fts}_config (k, v) VALUES ('version', 0)`,
           });
           const written = Object.keys(refused).filter((k) => !refused[k]);
           // Reading them is no write, and the index still answers.
-          const readable = outcome(() => sql.exec("SELECT count(*) AS n FROM shadow_fts_data").one().n > 0).value === true;
-          const found = outcome(() => sql.exec("SELECT body FROM shadow_fts WHERE shadow_fts MATCH 'probe'").toArray().length).value;
+          const readable = outcome(() => sql.exec(`SELECT count(*) AS n FROM ${fts}_data`).one().n > 0).value === true;
+          const found = outcome(() => sql.exec(`SELECT body FROM ${fts} WHERE ${fts} MATCH 'probe'`).toArray().length).value;
           shadowTables = written.length ? `written: ${written.join(", ")}`
             : !readable ? "refused, but not readable"
             : found !== 1 ? `refused, but the index finds ${found}`
