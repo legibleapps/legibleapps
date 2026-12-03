@@ -53,8 +53,7 @@
           "type": "string"
         },
         "value": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$"
+          "type": "string"
         }
       }
     },

@@ -309,7 +309,7 @@ the other words of a refusal are the runtime's own.
 
 | Request | Answer |
 |---|---|
-| `PUT /api/publishers/<domain>`, `{ "keys": [{ "id", "publicKey" }] }` | Pins those keys for the publisher (an Ed25519 public key, as Legible Records writes one), replacing what was pinned: `200` |
+| `PUT /api/publishers/<domain>`, `{ "keys": [{ "id", "publicKey" }] }` | Pins those keys for the publisher (an `ml-dsa-65` or `ed25519` public key, as Legible Records writes one; its length says which), replacing what was pinned: `200` |
 | `POST /api/releases`, the release's zip as the body, with `content-type: application/zip` | `201` and `{ id, publisher, product, sequence }` for a new release, kept pending; the same release again, `200` and the same. A refusal is `{ errors: [...] }`, below |
 | `GET /api/releases`, `?status=pending` | The releases kept (all, or those pending), as a JSON list, each naming its `product` |
 | `GET /releases/<id>` | The release's page: `200` for a signer, `403` for staff. While the release can be approved, the page has a form whose `action` is `/releases/<id>/approve`; a signer approves by sending its `input`s, as a browser would |

@@ -28,7 +28,7 @@
             "build": "1"
           },
           "sourceSystem": "legible-app",
-          "signatureAlg": "ed25519"
+          "signatureAlg": "ml-dsa-65"
         },
         "signedRecord": "record"
       }

@@ -231,7 +231,7 @@ export class App extends LegibleApp {
       case "/records/set": {
         const field = url.searchParams.get("field");
         const values = { by: { emails: ["someone@example.test"] }, by_email: "someone@example.test", at: "2020-01-01T00:00:00Z",
-          signature: { alg: "ed25519", publisher: "example.test", key: "k", value: "A".repeat(86) },
+          signature: { alg: "ml-dsa-65", publisher: "example.test", key: "k", value: "A".repeat(4412) },
           produced_by: { app: "elsewhere" }, source: { system: "elsewhere" }, $type: "example.probe.note", version: 1, id: "chosen" };
         try {
           await this.env.RECORDS.emit(actor, "example.probe.note", { note: "set", [field]: values[field] });

@@ -19,6 +19,7 @@ import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { Bundle, BundleBuilder, parsePin, signBundle } from "@legiblerecords/legible";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { CONTRACT, RELEASE_SCHEMA, RELEASE_TYPE, releaseRecordProblem } from "./lib/release.js";
 import { buildApp, printWarnings } from "./build.mjs";
 import { loadFixture } from "./dev.mjs";
@@ -193,18 +194,24 @@ async function upload(zip, { url, token }, local = []) {
 }
 
 // What a key file (as `legible keys new -o` writes) says, and its public key
-// as a pin writes it: the Ed25519 key of its seed, base64url.
+// as a pin writes it, base64url: the key of its 32-byte seed, for an
+// ml-dsa-65 key (FIPS 204's ξ) or an ed25519 one (Legible Records § Algorithms).
 export function keyFileInfo(secretKey) {
   let k;
   try { k = JSON.parse(new TextDecoder().decode(secretKey)); } catch { k = null; }
-  if (k?.$type !== "legible-secret-key" || k.alg !== "ed25519" || typeof k.seed !== "string" || !k.publisher || !k.id) {
+  if (k?.$type !== "legible-secret-key" || !["ml-dsa-65", "ed25519"].includes(k.alg) || typeof k.seed !== "string" || !k.publisher || !k.id) {
     throw new Error("the key file isn't a Legible Records secret key (legible keys new -o writes one)");
   }
   const seed = Buffer.from(k.seed, "base64url");
   if (seed.length !== 32) throw new Error("the key file's seed isn't 32 bytes");
-  const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]);
-  const jwk = createPublicKey(createPrivateKey({ key: der, format: "der", type: "pkcs8" })).export({ format: "jwk" });
-  return { publisher: k.publisher, id: k.id, publicKey: jwk.x };
+  let publicKey;
+  if (k.alg === "ml-dsa-65") {
+    publicKey = Buffer.from(ml_dsa65.keygen(seed).publicKey).toString("base64url");
+  } else {
+    const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]);
+    publicKey = createPublicKey(createPrivateKey({ key: der, format: "der", type: "pkcs8" })).export({ format: "jwk" }).x;
+  }
+  return { publisher: k.publisher, id: k.id, publicKey };
 }
 
 // publish <appDir>: release, pin and install in one. The key is pinned only
