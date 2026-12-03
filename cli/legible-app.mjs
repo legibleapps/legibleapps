@@ -34,10 +34,10 @@
 //
 // URL can also come from LEGIBLE_APP_URL. The token is --token, else the one
 // legible-app login saved for the URL's host, else LEGIBLE_APP_TOKEN.
-import { createPublicKey, verify } from "node:crypto";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { buildApp, printWarnings } from "./build.mjs";
+import { verifiesWith } from "./lib/signature.js";
 import { savedLogin } from "./login.mjs";
 
 function args(argv) {
@@ -62,19 +62,15 @@ function canonicalJson(value) {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(",")}}`;
 }
 
-// A record's own signature (app contract § A record's signature): Ed25519 by
-// key over "<$type> v<version>\n" and the record's content line without
-// signature (Legible Records' canonical form, without produced_by and source).
+// A record's own signature (app contract § A record's signature): ML-DSA-65
+// (or Ed25519, for what was signed before) by key over "<$type> v<version>\n"
+// and the record's content line without signature (Legible Records'
+// canonical form, without produced_by and source). The signature's alg must
+// be its key's.
 function verifies(key, record) {
   const { signature, produced_by, source, ...content } = record;
-  if (key.alg !== "ed25519" || typeof signature?.value !== "string") return false;
-  try {
-    const pub = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: key.public_key }, format: "jwk" });
-    const message = `${record.$type} v${record.version}\n${canonicalJson(content)}`;
-    return verify(null, Buffer.from(message), pub, Buffer.from(signature.value, "base64url"));
-  } catch {
-    return false; // a public key that isn't one
-  }
+  if (typeof signature?.value !== "string") return false;
+  return verifiesWith(key, signature.alg, `${record.$type} v${record.version}\n${canonicalJson(content)}`, signature.value);
 }
 
 async function call(url, token, path, init = {}) {

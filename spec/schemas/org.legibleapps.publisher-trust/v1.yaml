@@ -10,7 +10,7 @@ fields:
     items:
       fields:
         id: string -- The key's id in the publisher's key set.
-        public_key: /^[A-Za-z0-9_-]{43}$/ -- The 32-byte Ed25519 public key, base64url without padding.
+        public_key: string -- The public key, in canonical base64url without padding, of its alg's length (Legible Records § Algorithms) - 1,952 bytes for ml-dsa-65, 32 for ed25519 - which is how a pin names its alg. Not a pattern, so that v1 stays compatible.
   by:
     description: The signer who trusted it. Stamped - the host fills it from the signer's sign-in.
     type: personMatch
@@ -20,12 +20,12 @@ fields:
     type: datetime
     stamp: at
   signature:
-    description: The host's signature over this record. Ed25519 over "org.legibleapps.publisher-trust v1" and a newline, then the record's content line without the signature field (Legible Records § Content lines), by the key named here in the host's key set.
+    description: The host's signature over this record. ML-DSA-65 (or Ed25519, for what was signed before) over "org.legibleapps.publisher-trust v1" and a newline, then the record's content line without the signature field (Legible Records § Content lines), by the key named here in the host's key set. A signature verifies only with a key of its own alg (Legible Records § Algorithms).
     fields:
-      alg: known(ed25519)
+      alg: known(ml-dsa-65, ed25519) -- The signature algorithm. A host signs with ml-dsa-65.
       publisher: domain -- The host's hostname, whose key set holds the key.
       key: string -- The key's id in that key set.
-      value: /^[A-Za-z0-9_-]{85}[AQgw]$/ -- The 64-byte signature, in canonical base64url without padding.
+      value: string -- The signature, in canonical base64url without padding, of its alg's length (3,309 bytes for ml-dsa-65, 64 for ed25519). Not a pattern, so that v1 stays compatible; a value that isn't one doesn't verify.
   produced_by?: produced_by
   source?: source
 examples:

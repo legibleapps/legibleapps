@@ -342,13 +342,18 @@ Refusals are thrown with these messages, which callers may match on:
 
 A type whose schema has a `signature` field of that shape (as
 `tech.monorail.policy.acknowledgment` and `tech.monorail.policy.document`
-have) is signed by the host: Ed25519 over the UTF-8 bytes of
+have) is signed by the host: ML-DSA-65 over the UTF-8 bytes of
 `"<$type> v<version>\n"` followed by the record's content line without
 `signature` ([Legible Records § Content lines](https://github.com/legiblerecords/spec/blob/main/spec/records.md#content-lines):
 its canonical line without `produced_by`, `source` and the final newline).
-`alg` is `ed25519`, `publisher` the host's hostname, and `key` the id of a
+`alg` is `ml-dsa-65`, `publisher` the host's hostname, and `key` the id of a
 key in the host's key set at `/.well-known/legible-records/keys.json` on
 that hostname ([Legible Records § Key sets](https://github.com/legiblerecords/spec/blob/main/spec/records.md#key-sets)).
+The algorithms are Legible Records' ([§ Algorithms](https://github.com/legiblerecords/spec/blob/main/spec/records.md#algorithms)):
+ML-DSA-65 is FIPS 204's pure variant with an empty FIPS 204 context, and
+`value` is the 3,309-byte signature in canonical base64url. A reader still
+verifies a record a host signed with `ed25519` before, and a signature
+verifies only with a key of its own `alg`.
 Stamped fields are signed with the rest, so a signed record is the host's
 statement of who acted. A type without the field isn't signed one record at
 a time; the feed's bundle signature covers it.
@@ -361,7 +366,7 @@ a time; the feed's bundle signature covers it.
   "note": "…",
   "by": { "emails": ["…"], "name": "…", "identifiers": [{ "system": "legible-app:<hostname>", "id": "<iss>|<sub>" }] },
   "at": "2026-12-01T15:04:05.000Z",
-  "signature": { "alg": "ed25519", "publisher": "<hostname>", "key": "<key id>", "value": "<base64url>" },
+  "signature": { "alg": "ml-dsa-65", "publisher": "<hostname>", "key": "<key id>", "value": "<base64url>" },
   "produced_by": { "app": "<app id>", "build": "1" },
   "source": { "system": "legible-app", "refs": ["<host id>"], "as_of": "2026-12-01T15:04:05.000Z" }
 }

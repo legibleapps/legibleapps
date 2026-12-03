@@ -10,7 +10,7 @@
 // is reported as not claimed otherwise.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash, createPublicKey, generateKeyPairSync, verify } from "node:crypto";
+import { createHash, generateKeyPairSync, verify } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { generateKey } from "@legiblerecords/legible";
 import { buildApp } from "../cli/build.mjs";
 import { packRelease } from "../cli/release.mjs";
+import { ALGS, verifiesWith } from "../cli/lib/signature.js";
 import { contentDigest, enrollProof, generateKeyPair, newVerifier, pkceChallenge, publicJwk, signRequest } from "../cli/lib/native.js";
 import { readProfiles } from "./profiles.mjs";
 
@@ -543,24 +544,25 @@ function specCanonical(value) {
 }
 
 // A record's own signature, as the contract's § A record's signature says:
-// Ed25519 over "<$type> v<version>\n" and its content line without
-// signature, by a key in the host's key set, the publisher the host's hostname.
-// A stamped by is covered: changing it must not verify.
+// ML-DSA-65 (or Ed25519, for what was signed before) over "<$type>
+// v<version>\n" and its content line without signature, by a key of the same
+// alg in the host's key set, the publisher the host's hostname. A stamped by
+// is covered: changing it must not verify.
 async function checkRecordSignature(record, at, keys) {
   const { signature, produced_by, source, ...content } = record;
   const shown = `${record.$type} ${record.id}`;
-  assert.ok(signature && signature.alg === "ed25519" && typeof signature.value === "string", `${at}: ${shown} has an ed25519 signature`);
+  assert.ok(signature && Object.hasOwn(ALGS, signature.alg) && typeof signature.value === "string", `${at}: ${shown} has an ml-dsa-65 or ed25519 signature`);
   assert.equal(signature.publisher, new URL(runtime.url(null)).hostname, `${at}: ${shown}'s publisher is the host's hostname`);
   const key = keys.find((k) => k.id === signature.key);
   assert.ok(key, `${at}: ${shown}'s key ${signature.key} is in the key set`);
   const raw = Buffer.from(key.public_key, "base64url");
   assert.equal(createHash("sha256").update(raw).digest("hex").slice(0, 16), key.id, `${at}: key ${key.id} is its public key's id`);
-  const pub = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: key.public_key }, format: "jwk" });
-  const message = (c) => Buffer.from(`${record.$type} v${record.version}\n${specCanonical(c)}`, "utf8");
-  const value = Buffer.from(signature.value, "base64url");
-  assert.ok(verify(null, message(content), pub, value), `${at}: ${shown}'s signature verifies`);
+  assert.equal(key.alg, signature.alg, `${at}: ${shown}'s alg is its key's`);
+  const message = (c) => `${record.$type} v${record.version}\n${specCanonical(c)}`;
+  const verifies = (c) => verifiesWith(key, signature.alg, message(c), signature.value);
+  assert.ok(verifies(content), `${at}: ${shown}'s signature verifies`);
   if (content.by !== undefined) {
-    assert.ok(!verify(null, message({ ...content, by: { emails: ["someone-else@example.test"] } }), pub, value), `${at}: ${shown}'s signature covers by`);
+    assert.ok(!verifies({ ...content, by: { emails: ["someone-else@example.test"] } }), `${at}: ${shown}'s signature covers by`);
   }
 }
 
