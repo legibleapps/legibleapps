@@ -123,6 +123,32 @@
         "key": "lee",
         "via": "token",
         "with": "{var:tok}",
+        "proof": "p256"
+      },
+      "says": "a proof whose P-256 signature is another key's is refused",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "app": "na-token",
+      "enroll": {
+        "key": "lee",
+        "via": "token",
+        "with": "{var:tok}",
+        "proof": "mldsa65"
+      },
+      "says": "and one whose ML-DSA-65 signature is another key's",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "app": "na-token",
+      "enroll": {
+        "key": "lee",
+        "via": "token",
+        "with": "{var:tok}",
         "proof": "none"
       },
       "says": "so is no proof",
@@ -138,6 +164,38 @@
         "with": "{var:tok}"
       },
       "says": "a key already enrolled is refused",
+      "expect": {
+        "status": 409
+      }
+    },
+    {
+      "app": "na-token",
+      "enroll": {
+        "key": "mo",
+        "via": "token",
+        "with": "{var:tok}",
+        "shares": {
+          "from": "kai",
+          "half": "p256"
+        }
+      },
+      "says": "so is a new key pair that reuses an enrolled pair's P-256 key",
+      "expect": {
+        "status": 409
+      }
+    },
+    {
+      "app": "na-token",
+      "enroll": {
+        "key": "ned",
+        "via": "token",
+        "with": "{var:tok}",
+        "shares": {
+          "from": "kai",
+          "half": "mlDsa65"
+        }
+      },
+      "says": "or its ML-DSA-65 key",
       "expect": {
         "status": 409
       }

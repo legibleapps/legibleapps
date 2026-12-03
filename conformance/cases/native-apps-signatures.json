@@ -109,6 +109,30 @@
     {
       "app": "na-sig",
       "path": "/whoami",
+      "says": "a request whose P-256 signature is another key's gets 401, though its ML-DSA-65 one holds",
+      "expect": {
+        "status": 401
+      },
+      "native": {
+        "key": "kai",
+        "tamper": "p256"
+      }
+    },
+    {
+      "app": "na-sig",
+      "path": "/whoami",
+      "says": "and one whose ML-DSA-65 signature is another key's, though its P-256 one holds",
+      "expect": {
+        "status": 401
+      },
+      "native": {
+        "key": "kai",
+        "tamper": "mldsa65"
+      }
+    },
+    {
+      "app": "na-sig",
+      "path": "/whoami",
       "says": "a signature not in the profile's form is refused",
       "expect": {
         "status": 401

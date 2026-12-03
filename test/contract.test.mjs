@@ -127,6 +127,11 @@ test("every case is well formed", () => {
         assert.ok(["token", "code"].includes(s.enroll.via), `${f}: an enroll step's via is token or code`);
         assert.match(s.enroll.key ?? "", /^[a-z][a-z0-9-]*$/, `${f}: an enroll step names its key`);
         assert.equal(s.path, undefined, `${f}: an enroll step has no path`);
+        if (s.enroll.proof !== undefined) assert.ok(["wrong", "p256", "mldsa65", "none"].includes(s.enroll.proof), `${f}: no proof "${s.enroll.proof}"`);
+        if (s.enroll.shares !== undefined) {
+          assert.ok(["p256", "mlDsa65"].includes(s.enroll.shares.half), `${f}: shares.half is p256 or mlDsa65`);
+          assert.match(s.enroll.shares.from ?? "", /^[a-z][a-z0-9-]*$/, `${f}: shares names the key it takes a half from`);
+        }
       } else if (s.replay !== undefined) {
         assert.equal(s.path, undefined, `${f}: a replay has no path`);
       } else {
@@ -135,7 +140,7 @@ test("every case is well formed", () => {
       if (s.native !== undefined) {
         const n = typeof s.native === "string" ? { key: s.native } : s.native;
         assert.match(n.key ?? "", /^[a-z][a-z0-9-]*$/, `${f}: a signed step names its key`);
-        if (n.tamper !== undefined) assert.ok(["skew", "body", "unenrolled"].includes(n.tamper), `${f}: no tamper "${n.tamper}"`);
+        if (n.tamper !== undefined) assert.ok(["skew", "body", "unenrolled", "p256", "mldsa65"].includes(n.tamper), `${f}: no tamper "${n.tamper}"`);
       }
       // A release the runner packs (conformance/run.test.mjs, releaseOf).
       if (s.release !== undefined) {

@@ -501,19 +501,32 @@ revokes them. How is the runtime's own; the token's form isn't.
 
 ### Keys and enrollment tokens
 
-- **A native app's key** is ECDSA P-256. It sends the public half as a JWK
-  with exactly `kty` (`EC`), `crv` (`P-256`), `x` and `y`. A key may be
-  enrolled with one app once: the same key again is refused (`409`), so a
-  program makes a key for each enrollment.
+- **A native app's key** is a pair, and everything it signs it signs with
+  both: an ECDSA P-256 key and an ML-DSA-65 key (FIPS 204). P-256 is what
+  hardware key stores hold on every platform, so a key that can't be copied
+  off the machine is possible anywhere; ML-DSA-65 is what a quantum computer,
+  or a better attack on 256-bit curves, doesn't break, and is held in
+  hardware only where the platform offers it. Forging a native app's
+  signature takes both. It sends the public halves as
+  `{ "p256": <JWK>, "mlDsa65": "<base64url>" }`, exactly those members: the
+  JWK with exactly `kty` (`EC`), `crv` (`P-256`), `x` and `y`, and the
+  ML-DSA-65 key's 1,952 bytes in canonical base64url without padding. A key
+  may be enrolled with one app once: a pair either of whose keys was
+  enrolled before, with any app, is refused (`409`), so a program makes both
+  keys afresh for each enrollment. The P-256 key's thumbprint is RFC 7638's;
+  the ML-DSA-65 key's is the SHA-256 of its bytes.
 - **An enrollment token** is `lan1_<secret>@<app's hostname>`: the secret
   32 random bytes in base64url (43 characters). A native app learns from
   the token alone where to enroll. A token enrolls only with the app it was
   made for, as many native apps as it is used for, until it is revoked;
   revoking it doesn't touch the native apps it enrolled.
-- **A proof** is the key's signature (ECDSA P-256 with SHA-256, `r || s`,
-  64 bytes, base64url) over `legible-native-enroll/v1\n` followed by the
-  code or the token it enrolls with: proof that whoever sends the public
-  key holds the private one.
+- **A proof** is `{ "p256": "<base64url>", "mlDsa65": "<base64url>" }`,
+  exactly those members: each key's signature over
+  `legible-native-enroll/v1\n` followed by the code or the token it enrolls
+  with, in canonical base64url without padding. The P-256 one is ECDSA with
+  SHA-256, `r || s`, 64 bytes; the ML-DSA-65 one is FIPS 204's pure form with
+  an empty context, 3,309 bytes. Both must verify: proof that whoever sends
+  the public keys holds both private ones.
 
 ### The surface
 
@@ -535,26 +548,30 @@ An `id` is `na_` and then at least 16 characters of `A-Za-z0-9_-`.
 
 ### Signed requests
 
-Every request after enrollment is signed with HTTP Message Signatures
-(RFC 9421), in exactly this form:
+Every request after enrollment carries two HTTP Message Signatures
+(RFC 9421), one by each key, in exactly this form:
 
 ```
-Signature-Input: sig=("@method" "@authority" "@path" "@query" "content-digest");created=<seconds>;nonce="<16 to 64 of A-Za-z0-9_->";keyid="<id>";alg="ecdsa-p256-sha256"
-Signature: sig=:<base64 of r || s>:
+Signature-Input: p256=("@method" "@authority" "@path" "@query" "content-digest");created=<seconds>;nonce="<16 to 64 of A-Za-z0-9_->";keyid="<id>";alg="ecdsa-p256-sha256", mldsa65=("@method" "@authority" "@path" "@query" "content-digest");created=<seconds>;nonce="<the same>";keyid="<id>";alg="ml-dsa-65"
+Signature: p256=:<base64 of r || s>:, mldsa65=:<base64 of the ML-DSA-65 signature>:
 Content-Digest: sha-256=:<base64 of the body's SHA-256>:
 ```
 
+`p256` comes first and `mldsa65` second, each on one line as above, with
+the same components, `created`, `nonce` and `keyid`; each is over its own
+signature base, whose `@signature-params` names its own `alg`.
 `"content-digest"` is covered, and `Content-Digest` sent, when the request
 has a body, and neither when it doesn't. The runtime refuses a request that
-signs anything else, or in another form. It then checks, in this order:
+signs anything else, or in another form, or with one signature alone. It
+then checks, in this order:
 
 1. **It came from no browser.** A request with an `Origin` header, or with a
    cookie, and a signature: `403`.
 2. **Native apps are on for the app:** else `403`, as above.
 3. **The native app is known**, enrolled with this app: else `401`, and a
    native app that gets it enrolls again.
-4. **The signature holds:** it verifies with the key enrolled for `keyid`;
-   `@authority` is the app's hostname as the runtime was reached;
+4. **The signatures hold:** each verifies with its key of the pair enrolled
+   for `keyid`; `@authority` is the app's hostname as the runtime was reached;
    `Content-Digest` is the body's; `created` is within 300 seconds of the
    runtime's clock; and the nonce hasn't been seen from this native app in
    that time. Else `401`.
@@ -572,11 +589,11 @@ used; over the limit is `429`.
 | Guarantee | Cases |
 |---|---|
 | Native apps are off for an app until a signer turns them on: no enrollment route answers and no signed request reaches it. Turned off, the native apps enrolled stay enrolled and are refused; turned on again, they are let back in | [native-apps-off-until-enabled](../conformance/cases/native-apps-off-until-enabled.json) |
-| An enrollment token a signer made for the app enrolls a key with a proof, at once, as `via` `token` with its label. A token revoked or made for another app is refused, and so is an enrollment without a good proof, or of a key already enrolled; revoking a token leaves the native apps it enrolled | [native-apps-enroll-token](../conformance/cases/native-apps-enroll-token.json) |
+| An enrollment token a signer made for the app enrolls a key with a proof, at once, as `via` `token` with its label. A token revoked or made for another app is refused, and so is an enrollment without a good proof (both its signatures), or of a key pair either of whose keys was enrolled before; revoking a token leaves the native apps it enrolled | [native-apps-enroll-token](../conformance/cases/native-apps-enroll-token.json) |
 | A person signed in at the app enrolls a native app by confirming it, only from the app's own pages: the code works once, only with its verifier and a proof, and the native app is enrolled as that person | [native-apps-enroll-person](../conformance/cases/native-apps-enroll-person.json) |
 | A session that signing out ended (app contract § A request) enrolls nothing: its enrollment page is a redirect to sign in, and its confirmation is refused with `401` and no code | [native-apps-enroll-signed-out](../conformance/cases/native-apps-enroll-signed-out.json) |
 | An app's `enroll` decides the ways: one without `person` answers no enrollment page, and one without `token` takes no token | [native-apps-enroll-ways](../conformance/cases/native-apps-enroll-ways.json) |
-| A request is let in only with a signature in the profile's form that verifies with the native app's key, for this app's hostname, over its body, made within 300 seconds, and never seen before; an unknown key gets `401` | [native-apps-signatures](../conformance/cases/native-apps-signatures.json) |
+| A request is let in only with both signatures in the profile's form, each verifying with its key of the native app's pair, for this app's hostname, over its body, made within 300 seconds, and never seen before; one signature by another key, or an unknown key, gets `401` | [native-apps-signatures](../conformance/cases/native-apps-signatures.json) |
 | A signed request from a browser, with an `Origin` or a cookie, is refused | [native-apps-signatures](../conformance/cases/native-apps-signatures.json) |
 | A native app reaches only the paths the app declares, never its static files; any other path is refused without waking the app | [native-apps-declared-paths](../conformance/cases/native-apps-declared-paths.json) |
 | The app learns who sent a request from the runtime alone: a native app's request carries `legible-native-app` and no `legible-user` or `legible-actor`, a person's never carries `legible-native-app`, and neither's own `legible-*`, `Signature` or `Authorization` headers reach the app | [native-apps-identity](../conformance/cases/native-apps-identity.json) |
