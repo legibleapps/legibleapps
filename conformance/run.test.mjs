@@ -22,7 +22,7 @@ import { generateKey } from "@legiblerecords/legible";
 import { buildApp } from "../cli/build.mjs";
 import { packRelease } from "../cli/release.mjs";
 import { ALGS, verifiesWith } from "../cli/lib/signature.js";
-import { contentDigest, enrollProof, generateKeyPair, newVerifier, pkceChallenge, publicJwk, signRequest } from "../cli/lib/native.js";
+import { contentDigest, enrollProof, generateKeyPair, newVerifier, pkceChallenge, publicKeyJson, signRequest } from "../cli/lib/native.js";
 import { readProfiles } from "./profiles.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
@@ -481,13 +481,26 @@ function nativeKey(vars, name) {
 
 // An enroll step: the body a native app sends to enroll its key, built here
 // because it holds a proof: { key, via: "token" | "code", with, label }, and
-// to see refusals, proof "wrong" (another key's) or "none", verifier "wrong",
-// and key "again" in place of a new one (one already enrolled).
+// to see refusals, proof "wrong" (another key pair's), "p256" or "mldsa65"
+// (that half another key's), or "none", verifier "wrong", and shares
+// { from, half } for a new key pair whose "p256" or "mlDsa65" half is the
+// named key's. A key already enrolled is the same name enrolled again.
 async function enrollBody(e, app, vars) {
   const key = await nativeKeyMade(vars, e.key);
+  if (e.shares) {
+    const from = await nativeKeyMade(vars, e.shares.from);
+    const half = e.shares.half;
+    if (half !== "p256" && half !== "mlDsa65") throw new Error(`shares.half is p256 or mlDsa65, not ${JSON.stringify(half)}`);
+    key.privateKey = { ...key.privateKey, [half]: from.privateKey[half] };
+    key.publicKey = { ...key.publicKey, [half]: from.publicKey[half] };
+  }
   const secret = fill(e.with, app, vars);
-  const prover = e.proof === "wrong" ? (await generateKeyPair()).privateKey : key.privateKey;
-  const body = { publicKey: await publicJwk(key.publicKey) };
+  const other = (await generateKeyPair()).privateKey;
+  const prover = e.proof === "wrong" ? other
+    : e.proof === "p256" ? { ...key.privateKey, p256: other.p256 }
+    : e.proof === "mldsa65" ? { ...key.privateKey, mlDsa65: other.mlDsa65 }
+    : key.privateKey;
+  const body = { publicKey: await publicKeyJson(key.publicKey) };
   if (e.proof !== "none") body.proof = await enrollProof(prover, secret);
   if (e.via === "token") Object.assign(body, { token: secret, label: e.label ?? `${e.key}'s computer` });
   else if (e.via === "code") Object.assign(body, { code: secret, verifier: e.verifier === "wrong" ? newVerifier() : key.verifier });
@@ -497,8 +510,9 @@ async function enrollBody(e, app, vars) {
 
 // A request signed as a native app: { key, tamper } where tamper is one of
 // skew (made ten minutes ago), body (another body sent than signed),
-// unenrolled (a key the runtime never saw), and signFor an app whose
-// hostname the signature names instead of this one's.
+// unenrolled (a key the runtime never saw), p256 or mldsa65 (that one of the
+// two signatures made with another key), and signFor an app whose hostname
+// the signature names instead of this one's.
 async function signNative(step, url, method, body, vars) {
   const n = typeof step.native === "string" ? { key: step.native } : step.native;
   const enrolled = n.tamper === "unenrolled" ? null : nativeKey(vars, n.key);
@@ -506,7 +520,11 @@ async function signNative(step, url, method, body, vars) {
   const signedUrl = n.signFor ? runtime.url(n.signFor) + new URL(url).pathname + new URL(url).search : url;
   const created = Math.floor(Date.now() / 1000) - (n.tamper === "skew" ? 600 : 0);
   const signedBody = n.tamper === "body" ? `${body ?? ""} and more` : body;
-  const out = await signRequest({ method, url: signedUrl, body: signedBody, privateKey: key.privateKey, keyId: key.id, created });
+  const other = n.tamper === "p256" || n.tamper === "mldsa65" ? (await generateKeyPair()).privateKey : null;
+  const privateKey = n.tamper === "p256" ? { ...key.privateKey, p256: other.p256 }
+    : n.tamper === "mldsa65" ? { ...key.privateKey, mlDsa65: other.mlDsa65 }
+    : key.privateKey;
+  const out = await signRequest({ method, url: signedUrl, body: signedBody, privateKey, keyId: key.id, created });
   // The digest is the body's, as sent; the signature covers another's.
   if (n.tamper === "body") out["content-digest"] = await contentDigest(body ?? "");
   if (enrolled) enrolled.last = { url, method, body, headers: out };
