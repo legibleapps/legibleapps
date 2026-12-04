@@ -291,7 +291,7 @@ of it (`<field> is set by the host`):
 - **`remove(actorToken, type, key)`** deletes the record of that type (any
   version) and key, with the same token, grant and tier emitting it needs.
   Returns whether there was one.
-- **`apply(actorToken, intent, ops, { id })`** writes several records, and
+- **`apply(actorToken, intent, ops, { id, group })`** writes several records, and
   removes records, all or none, as one intent the manifest declares
   (§ Intents, below).
 - **`get(type, key)`** returns `{ record, key, seq, sha256 }` for the record
@@ -366,7 +366,7 @@ type Op =
   | { op: "remove"; type: string; key: string; expect?: Expect };
 type Expect = { absent: true } | { sha256: string };
 
-apply(actorToken, intent: string, ops: Op[], { id }?: { id?: string })
+apply(actorToken, intent: string, ops: Op[], { id, group }?: { id?: string; group?: string })
   → { id, seq, records: ({ record, key, seq, sha256 } | null)[], replayed: boolean }
 ```
 
@@ -398,15 +398,23 @@ apply(actorToken, intent: string, ops: Op[], { id }?: { id?: string })
   them: `op`, `type`, `key`, `fields` and `expect`) isn't applied again: the
   first answer comes back, with `replayed: true` (a put's record as it was
   then kept, its `seq` `null` if it has changed since), so an app can resend
-  after a timeout. With another name or other ops it is refused. A runtime may
-  journal each applied intent; it remembers an `id` for at least as long as
-  it keeps the intent's entry, and an intent resent after that may be
-  applied again.
+  after a timeout. With another name or other ops it is refused. Who resends
+  doesn't matter: a replay is answered the same whoever sends it, and the
+  journal keeps the first sender as the one who acted. Ids are per app: two
+  apps may use the same `id` for different intents. A runtime may journal
+  each applied intent; it remembers an `id` for at least as long as it keeps
+  the intent's entry, and an intent resent after that may be applied again.
+- **`group`** is shared by the intents that make up one larger action, such
+  as an import too large for one intent: a string of at most 64 characters,
+  the same in each of them. The runtime keeps it with each intent (in its
+  journal entry) and checks nothing else about it.
 - **`emit` and `remove` are reserved intent names,** every app's without
   declaring them: `apply(token, "emit", [{ op: "put", type, key, fields }])`
   is an `emit` of each type at its own tier in `records.emit`, creating or
   updating; `apply(token, "remove", [{ op: "remove", type, key }])` a
-  `remove`. `emit` and `remove` themselves answer and refuse as above,
+  `remove`. `emit` declares `create` and `update` of each type the app may
+  emit, and `remove` declares `remove` of each: a remove under `emit`, or a
+  put under `remove`, is an operation the intent doesn't declare. `emit` and `remove` themselves answer and refuse as above,
   without an op's number.
 
 `apply` checks in this order and refuses at the first that fails, naming an
@@ -420,7 +428,7 @@ op by its index from 0 (`op 2: …`):
    for it, as `emit`'s; its key; its `expect`; then, for a put, its fields
    and the record against its type's schema, as `emit`'s;
 6. the size of the records;
-7. the `id`;
+7. the `id`, then the `group`;
 8. then, when the intent is applied: an `id` already applied is answered
    again or refused, as above; for every op, that the intent declares the
    operation it does on its type; then, for every remove, that the key
@@ -437,6 +445,7 @@ op by its index from 0 (`op 2: …`):
 | An `expect` that isn't one of the two forms | `op <i>: expect must be { absent: true } or { sha256 }` |
 | More than 1 MiB of records | `intent too large: more than 1048576 bytes of records` |
 | An `id` that isn't lowercase letters and digits, at most 64 | `intent id must be lowercase letters and digits, at most 64 characters` |
+| A `group` that isn't a string of at most 64 characters | `group must be a string of at most 64 characters` |
 | An `id` already applied with another name or other ops | `intent <id> was applied with other ops` |
 | An operation the intent doesn't declare for the op's type | `op <i>: <type> <create, update or remove> not declared for <name>` |
 | A remove of a key with no record | `op <i>: <type>:<key> doesn't exist` |
