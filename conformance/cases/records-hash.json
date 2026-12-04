@@ -1,0 +1,71 @@
+{
+  "id": "records-hash",
+  "title": "get and list give each record's content hash, and apply takes it as a guard",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/put?key=ah-one&note=hashed",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "a record",
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "ah-one"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/hash?type=example.probe.note&key=ah-one",
+      "says": "get's sha256 is the record's content hash (Legible Records § Content lines), and list gives the same",
+      "expect": {
+        "status": 200,
+        "json": {
+          "isContentHash": true,
+          "listed": true
+        }
+      },
+      "saveJson": {
+        "hash": "sha256"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ah-one\",\"fields\":{\"note\":\"rehashed\"},\"expect\":{\"sha256\":\"{var:hash}\"}}]}",
+      "says": "a guard on that hash holds",
+      "expect": {
+        "status": 200,
+        "json": {
+          "keys": [
+            "ah-one"
+          ]
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/hash?type=example.probe.note&key=ah-one",
+      "says": "the new record has a new hash, still its content hash",
+      "expect": {
+        "status": 200,
+        "json": {
+          "isContentHash": true,
+          "listed": true
+        },
+        "bodyExcludes": "{var:hash}"
+      }
+    }
+  ]
+}

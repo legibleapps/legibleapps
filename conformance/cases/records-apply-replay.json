@@ -1,0 +1,150 @@
+{
+  "id": "records-apply-replay",
+  "title": "An intent resent with the same id and ops is applied once and answered again; with other ops it is refused",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/remove?type=example.probe.note&key=ar-one",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "start without ar-one, whatever an earlier run left",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ar-one\",\"fields\":{\"note\":\"first\"}}]}",
+      "says": "applied, with an id the runtime makes",
+      "saveJson": {
+        "first-id": "id",
+        "first-seq": "seq"
+      },
+      "expect": {
+        "status": 200,
+        "json": {
+          "keys": [
+            "ar-one"
+          ],
+          "replayed": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/put?key=ar-one&note=between",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "the record changes after it",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replaced": true
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ar-one\",\"fields\":{\"note\":\"first\"}}],\"id\":\"{var:first-id}\"}",
+      "says": "the same id and ops: the first answer again, replayed",
+      "expect": {
+        "status": 200,
+        "json": {
+          "id": "{var:first-id}",
+          "keys": [
+            "ar-one"
+          ],
+          "replayed": true
+        },
+        "bodyIncludes": "\"seq\":{var:first-seq},"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=ar-one",
+      "says": "and nothing was written again",
+      "expect": {
+        "status": 200,
+        "json": {
+          "note": "between"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ar-one\",\"fields\":{\"note\":\"other\"}}],\"id\":\"{var:first-id}\"}",
+      "says": "the same id with other ops",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: intent {var:first-id} was applied with other ops"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"emit\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ar-one\",\"fields\":{\"note\":\"first\"}}],\"id\":\"{var:first-id}\"}",
+      "says": "the same id and ops under another intent",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: intent {var:first-id} was applied with other ops"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=ar-one",
+      "says": "neither was applied",
+      "expect": {
+        "status": 200,
+        "json": {
+          "note": "between"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ar-one\",\"fields\":{\"note\":\"x\"}}],\"id\":\"Not-An-Id\"}",
+      "says": "an id is lowercase letters and digits",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: intent id must be lowercase letters and digits, at most 64 characters"
+      }
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+{
+  "id": "records-apply-undeclared",
+  "title": "An intent the manifest doesn't declare, or one writing a type or operation it doesn't declare, is refused before any guard is read",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/remove?type=example.probe.note&key=au-one",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "start without au-one, whatever an earlier run left",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.nothing\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"au-one\",\"fields\":{\"note\":\"x\"}}]}",
+      "says": "an intent the manifest doesn't declare",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: intent not declared: probe.nothing"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"au-one\",\"fields\":{\"note\":\"x\"}},{\"op\":\"put\",\"type\":\"policy-version/v1\",\"key\":\"au-one\",\"fields\":{}}]}",
+      "says": "a type the app may not emit",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: op 1: record type not granted: policy-version/v1"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"au-one\",\"fields\":{\"note\":\"x\"},\"expect\":{\"sha256\":\"not-the-hash\"}},{\"op\":\"put\",\"type\":\"example.probe.decision\",\"key\":\"au-one\",\"fields\":{\"decision\":\"x\"}}]}",
+      "says": "a type the app may emit, but not under this intent: refused for that, though op 0's guard would fail too",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: op 1: example.probe.decision create not declared for probe.pair"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.decide\",\"ops\":[{\"op\":\"remove\",\"type\":\"example.probe.decision\",\"key\":\"au-one\",\"expect\":{\"sha256\":\"not-the-hash\"}}]}",
+      "says": "an operation the intent doesn't declare: refused for that, before the missing key and the guard",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: op 0: example.probe.decision remove not declared for probe.decide"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=au-one",
+      "says": "nothing was applied",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "null"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"emit\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"au-one\",\"fields\":{\"note\":\"x\"}}]}",
+      "says": "emit is every app's, without declaring it",
+      "expect": {
+        "status": 200,
+        "json": {
+          "keys": [
+            "au-one"
+          ],
+          "replayed": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"emit\",\"ops\":[{\"op\":\"remove\",\"type\":\"example.probe.note\",\"key\":\"au-one\"}]}",
+      "says": "and it puts, never removes",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: op 0: example.probe.note remove not declared for emit"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"remove\",\"ops\":[{\"op\":\"remove\",\"type\":\"example.probe.note\",\"key\":\"au-one\"}]}",
+      "says": "remove is every app's too",
+      "expect": {
+        "status": 200,
+        "json": {
+          "keys": [
+            null
+          ],
+          "replayed": false
+        }
+      }
+    }
+  ]
+}

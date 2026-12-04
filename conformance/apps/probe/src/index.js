@@ -16,6 +16,12 @@ const outcome = (f) => {
   }
 };
 
+// A JSON value's canonical form, enough for the probe's own records (plain
+// objects, strings, whole numbers, ASCII keys): no whitespace, keys sorted.
+const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(",")}]`
+  : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`
+  : JSON.stringify(v);
+
 export class App extends LegibleApp {
   // blockConcurrencyWhile: no request reaches the app until this settles,
   // though it awaits.
@@ -201,7 +207,34 @@ export class App extends LegibleApp {
       case "/records/get":
         try {
           const r = await this.env.RECORDS.get(url.searchParams.get("type"), url.searchParams.get("key"));
-          return Response.json(r && { key: r.key, note: r.record.note, by: r.record.by?.emails?.[0], author: r.record.by_email });
+          return Response.json(r && { key: r.key, note: r.record.note, by: r.record.by?.emails?.[0], author: r.record.by_email, sha256: r.sha256 });
+        } catch (e) {
+          return text(`refused: ${e.message}`, 403);
+        }
+      // A record's content hash as get and list give it, and whether it is
+      // the one Legible Records defines (§ Content lines): the SHA-256 of the
+      // record's canonical line without produced_by and source.
+      case "/records/hash":
+        try {
+          const type = url.searchParams.get("type");
+          const r = await this.env.RECORDS.get(type, url.searchParams.get("key"));
+          if (!r) return Response.json(null);
+          const [listed] = await this.env.RECORDS.list(type, { after: r.seq - 1, limit: 1 });
+          const { produced_by, source, ...content } = r.record;
+          const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical(content)));
+          const computed = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+          return Response.json({ sha256: r.sha256, isContentHash: r.sha256 === computed, listed: listed?.key === r.key && listed.sha256 === r.sha256 });
+        } catch (e) {
+          return text(`refused: ${e.message}`, 403);
+        }
+      // An intent (§ Records, apply): the body is { intent, ops, id? } (in a
+      // GET, ?body=), and the answer the keys of what it wrote (null for a
+      // remove).
+      case "/records/apply":
+        try {
+          const { intent, ops, id } = request.method === "GET" ? JSON.parse(url.searchParams.get("body") ?? "{}") : await request.json();
+          const r = await this.env.RECORDS.apply(actor, intent, ops, id === undefined ? undefined : { id });
+          return Response.json({ id: r.id, seq: r.seq, keys: r.records.map((x) => x?.key ?? null), replayed: r.replayed });
         } catch (e) {
           return text(`refused: ${e.message}`, 403);
         }

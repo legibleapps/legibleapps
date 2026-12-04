@@ -1,0 +1,257 @@
+{
+  "id": "records-apply-whole",
+  "title": "An intent's ops are applied whole or not at all, and a refusal names the op that failed",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/remove?type=example.probe.note&key=aw-one",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "start without aw-one, whatever an earlier run left",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/remove?type=example.probe.note&key=aw-two",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "start without aw-two, whatever an earlier run left",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/remove?type=example.probe.note&key=aw-three",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "start without aw-three, whatever an earlier run left",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"aw-one\",\"fields\":{\"note\":\"one\"},\"expect\":{\"absent\":true}},{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"aw-two\",\"fields\":{\"note\":\"two\"},\"expect\":{\"absent\":true}},{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"aw-three\",\"fields\":{\"note\":\"three\"}}]}",
+      "says": "three ops, applied together",
+      "expect": {
+        "status": 200,
+        "json": {
+          "keys": [
+            "aw-one",
+            "aw-two",
+            "aw-three"
+          ],
+          "replayed": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=aw-one",
+      "says": "the first op's record is kept",
+      "saveJson": {
+        "one": "sha256"
+      },
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "aw-one",
+          "note": "one"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"aw-one\",\"fields\":{\"note\":\"changed\"},\"expect\":{\"sha256\":\"{var:one}\"}},{\"op\":\"remove\",\"type\":\"example.probe.note\",\"key\":\"aw-two\"},{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"aw-three\",\"fields\":{\"note\":\"changed\"},\"expect\":{\"absent\":true}}]}",
+      "says": "the third op's guard fails: the whole intent is refused, naming op 2",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: op 2: conflict: example.probe.note:aw-three has changed"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=aw-one",
+      "says": "so the first op changed nothing",
+      "expect": {
+        "status": 200,
+        "json": {
+          "note": "one",
+          "sha256": "{var:one}"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=aw-two",
+      "says": "and the second removed nothing",
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "aw-two",
+          "note": "two"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"aw-one\",\"fields\":{\"note\":\"changed\"},\"expect\":{\"sha256\":\"{var:one}\"}},{\"op\":\"remove\",\"type\":\"example.probe.note\",\"key\":\"aw-two\"},{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"aw-three\",\"fields\":{\"note\":\"changed\"}}]}",
+      "says": "with every guard holding, all three apply; a remove's item is null",
+      "expect": {
+        "status": 200,
+        "json": {
+          "keys": [
+            "aw-one",
+            null,
+            "aw-three"
+          ],
+          "replayed": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=aw-one",
+      "says": "the put is kept",
+      "expect": {
+        "status": 200,
+        "json": {
+          "note": "changed"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=aw-two",
+      "says": "the remove is done",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "null"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"aw-one\",\"fields\":{\"note\":\"again\"}},{\"op\":\"remove\",\"type\":\"example.probe.note\",\"key\":\"aw-two\"}]}",
+      "says": "a remove of a key with no record is refused, and the put before it isn't applied",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: op 1: example.probe.note:aw-two doesn't exist"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=aw-one",
+      "says": "nothing changed",
+      "expect": {
+        "status": 200,
+        "json": {
+          "note": "changed"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"fields\":{\"note\":\"no key\"}}]}",
+      "says": "a put without a key gets a new random one, as emit's does",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replayed": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[]}",
+      "says": "an intent has at least one op",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: ops must be a list of 1 to 100 ops"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"aw-one\",\"fields\":{\"note\":42}}]}",
+      "says": "each op's record is checked against its schema, the op named",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: op 0: invalid record: /note"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"aw-one\",\"fields\":{\"note\":\"x\"},\"expect\":{\"absent\":false}}]}",
+      "says": "a guard is { absent: true } or { sha256 }",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: op 0: expect must be { absent: true } or { sha256 }"
+      }
+    }
+  ]
+}
