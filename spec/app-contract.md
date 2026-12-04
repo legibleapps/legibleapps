@@ -22,6 +22,12 @@ host rather than to its apps, is in [runtime profiles](runtime-profiles.md).
 Nothing outside this page and the ones it links to overrides it: an
 implementation's own guides for writing an app explain it, never change it.
 
+Where this page says what **the reference runtime** does, it means the one
+built with this repository. Today that runs apps on celld, a Durable Object
+host, but nothing here depends on celld: what an app may rely on is what
+this page says, which a runtime with no Workers code in it (the Rust
+runtime, on QuickJS) also provides.
+
 ## An app
 
 An app is a bundle: one ES module, its manifest, and optionally static files.
@@ -33,11 +39,15 @@ An app is a bundle: one ES module, its manifest, and optionally static files.
   Durable Object as Workers defines one: an instance has `this.ctx` and
   `this.env`. The runtime creates one instance per app, and calls its
   `fetch(request)` for each request to the app that isn't for one of its
-  files. A runtime built on Workers maps `legible:app` itself; celld's does
-  so when it loads an app, to Workers' `DurableObject`.
+  files. A runtime built on Workers maps `legible:app` itself; the reference
+  runtime does so when it loads an app, to Workers' `DurableObject`. Only
+  part of the Durable Object API is the contract's: § Storage and the
+  WebSockets below, and what [the Workers API an app
+  uses](workers-api.md#thisctx) lists as in the contract.
 - **The runtime is the Workers runtime API** at the manifest's
   `compatibilityDate`, with no network (§ Guarantees). *Not yet enforced:*
-  which other Workers APIs an app may use; today, what celld provides.
+  which other Workers APIs an app may use. [The Workers API an app
+  uses](workers-api.md) lists what runtimes provide today.
 - **`this.ctx.storage`** is the app's own storage (§ Storage). It survives
   new versions of the app and nothing else can read it.
 - **WebSockets** through the Durable Object API: `new WebSocketPair()`,
@@ -86,6 +96,27 @@ An app is a bundle: one ES module, its manifest, and optionally static files.
   default export with scheduled()`). To see which it has, a deploy loads the
   module apart, with nothing in its `env`: its top-level code runs then, and
   should do nothing but define.
+
+For example, an app that echoes each message back:
+
+```js
+import { LegibleApp } from "legible:app";
+
+export class App extends LegibleApp {
+  async fetch(request) {
+    if ((request.headers.get("upgrade") ?? "").toLowerCase() !== "websocket") {
+      return new Response("not a WebSocket handshake", { status: 426 });
+    }
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage(ws, message) {
+    ws.send(message);
+  }
+}
+```
 
 ## A request
 
@@ -178,7 +209,7 @@ The cursor gives:
 
 Given several statements, `exec` runs them in order and returns the last
 one's cursor. Bindings are for a call with one statement: with several, a
-runtime may refuse them (celld does).
+runtime may refuse them (the reference runtime does).
 
 **Refused SQL.** A statement that would step outside the app's own database
 or around the runtime's handling of it throws:
@@ -200,7 +231,10 @@ or around the runtime's handling of it throws:
   allowed. (Whether a runtime's SQLite has FTS5 at all is its own.)
 
 Tables whose names start with `_cf_` are the runtime's (the key-value store
-lives in one). An app neither reads nor writes them.
+lives in one). An app neither reads nor writes them. The prefix is the one
+Cloudflare's Durable Objects reserve, so an app's tables are valid on both.
+Any other name SQLite allows is the app's, including ones that start with
+`_`, such as an ORM's `_prisma_migrations` or `__drizzle_migrations`.
 
 **`this.ctx.storage.transactionSync(fn)`** runs `fn` in a transaction: if
 `fn` throws, nothing it wrote is kept and the error is rethrown; otherwise
@@ -222,7 +256,7 @@ wrote is undone.
 
 Keys are strings. A value that is JSON (an object, array, string, number,
 boolean or `null`, nested) comes back equal to what was put. Anything else is
-the runtime's own: celld keeps what structured clone can copy, and another
+the runtime's own: the reference runtime keeps what structured clone can copy, and another
 runtime may refuse it, so an app that must run anywhere stores JSON.
 
 **`this.ctx.blockConcurrencyWhile(fn)`**, called in the constructor: no
@@ -232,6 +266,41 @@ runtime's own: an app that must run anywhere catches inside `fn`.
 
 **Writes are committed as they are made;** no other request runs between
 two with no `await` between them (§ An app).
+
+For example, an app that keeps notes in a table and a count of them in
+`kv`:
+
+```js
+import { LegibleApp } from "legible:app";
+
+export class App extends LegibleApp {
+  constructor(ctx, env) {
+    super(ctx, env);
+    // SQL is synchronous: the table is there before the first request.
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS notes (
+      id INTEGER PRIMARY KEY, body TEXT NOT NULL, created TEXT NOT NULL)`);
+  }
+
+  async fetch(request) {
+    const { sql, kv } = this.ctx.storage;
+    if (request.method === "POST") {
+      const { body } = await request.json(); // await before, never inside
+      // The note and the count land together, or neither does.
+      const id = this.ctx.storage.transactionSync(() => {
+        const row = sql.exec(
+          "INSERT INTO notes (body, created) VALUES (?, ?) RETURNING id",
+          String(body), new Date().toISOString(),
+        ).one();
+        kv.put("notes/count", (kv.get("notes/count") ?? 0) + 1);
+        return row.id;
+      });
+      return Response.json({ id }, { status: 201 });
+    }
+    const notes = sql.exec("SELECT id, body, created FROM notes ORDER BY id DESC LIMIT 20").toArray();
+    return Response.json({ count: kv.get("notes/count") ?? 0, notes });
+  }
+}
+```
 
 **Not available:** an app can't set alarms (`setAlarm` throws;
 use `schedule`), and the promise-based storage API (`storage.get`, `put`,
@@ -872,6 +941,58 @@ it started.
 Two runs of an app never overlap: a slot that comes while a run is under
 way is skipped, unless that run has gone on for 30 minutes or one
 interval, whichever is longer, when it is stopped and a new one starts.
+
+For example, a fetcher that publishes a repository's releases once an
+hour, through a credential a signer set for `api.github.com`. Its manifest:
+
+```json
+{
+  "id": "releases",
+  "version": 1,
+  "egress": [{ "credential": "github" }],
+  "streams": [{
+    "name": "releases", "type": "example.github.release", "version": 1,
+    "schema": "schemas/example.github.release/v1.json"
+  }],
+  "schedule": { "every": "1h" }
+}
+```
+
+Its module: the job is the default export, and `App` shows how it is going.
+
+```js
+import { LegibleApp } from "legible:app";
+
+export default {
+  async scheduled({ scheduledAt }, env) {
+    const res = await env.EGRESS.fetch("github", {
+      path: "/repos/legibleapps/legibleapps/releases",
+      query: "per_page=100",
+      headers: { accept: "application/vnd.github+json" },
+    });
+    // Throwing fails the run: SCHEDULE.status() shows why, and the next
+    // slot tries again. The published set stays as it was.
+    if (!res.ok) throw new Error(`GitHub: ${res.status} ${res.headers.get("x-egress-error") ?? ""}`);
+    const releases = (await res.json()).map((r) => ({
+      $type: "example.github.release", version: 1,
+      id: String(r.id), tag: r.tag_name, publishedAt: r.published_at,
+    }));
+    // A set under half the size of the last one waits for a signer.
+    const result = await env.STREAMS.replace("releases", releases, { asOf: scheduledAt, minRatio: 0.5 });
+    await env.STATE.put("last", { at: scheduledAt, ...result });
+  },
+};
+
+export class App extends LegibleApp {
+  async fetch() {
+    return Response.json({
+      schedule: await this.env.SCHEDULE.status(),
+      last: await this.env.STATE.get("last"),
+      releases: await this.env.STREAMS.status("releases"),
+    });
+  }
+}
+```
 
 ## The manifest
 
