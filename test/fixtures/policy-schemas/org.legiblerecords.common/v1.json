@@ -1,0 +1,251 @@
+{
+  "$defs": {
+    "attachment": {
+      "description": "A file that travels with records in a bundle.",
+      "properties": {
+        "media_type": {
+          "description": "Such as application/pdf.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The file's name for people, such as access-review-q3.pdf.",
+          "type": "string"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "media_type",
+        "name",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "date": {
+      "format": "date",
+      "type": "string"
+    },
+    "datetime": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "domain": {
+      "description": "A publisher, a lowercase domain of two or more labels whose last label isn't all digits, with no scheme, port or path. At most 253 characters.",
+      "maxLength": 253,
+      "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+([0-9]*[a-z]([a-z0-9-]*[a-z0-9])?|[0-9]+-[a-z0-9-]*[a-z0-9])$",
+      "type": "string"
+    },
+    "email": {
+      "format": "email",
+      "type": "string"
+    },
+    "externalRef": {
+      "description": "A record that travels elsewhere - in another stream, or from another publisher. Never resolved inside a bundle.",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/slug",
+          "description": "The record's id."
+        },
+        "publisher": {
+          "$ref": "#/$defs/domain",
+          "description": "Whose record it is. Left out only when it is this record's own publisher's and this record travels where that publisher is known - a signed bundle or a feed."
+        },
+        "revision": {
+          "description": "The record's revision, for types that number their revisions (such as a policy).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "Of the record's content line, pinning exactly what it says."
+        },
+        "type": {
+          "description": "The record's $type, a type identifier such as tech.monorail.policy.document, not its short name.",
+          "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "type"
+      ],
+      "type": "object"
+    },
+    "feedId": {
+      "description": "A feed's id, <publisher>/<slug>, a domain and a slug. At most 317 characters; a reader also checks that the publisher part is a domain.",
+      "maxLength": 317,
+      "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+([0-9]*[a-z]([a-z0-9-]*[a-z0-9])?|[0-9]+-[a-z0-9-]*[a-z0-9])\\/[a-z0-9]+(-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "filter": {
+      "description": "Picks records of one type - those for which every condition in where holds (filters.md in the Legible Records spec).",
+      "properties": {
+        "type": {
+          "description": "The records' $type, a type identifier such as org.example.systems.system.",
+          "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$",
+          "type": "string"
+        },
+        "where": {
+          "description": "The conditions, each in the grammar of filters.md, such as status = active. Every one must hold. With none, every record of the type is picked.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "identifier": {
+      "description": "Something's id in one system, such as a repository in GitHub or a person in Okta. Matched exactly, both halves together.",
+      "properties": {
+        "id": {
+          "description": "The id in that system, as that system writes it - acme/api, 00u1ab2cd3.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "system": {
+          "description": "Where the id comes from, in lowercase - github, gitlab, okta, entra, google, slack, serial, outpost:acme.example. Each system names one kind of id (records.md § Pointing at records elsewhere).",
+          "pattern": "^[a-z0-9][a-z0-9.:-]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "system"
+      ],
+      "type": "object"
+    },
+    "personMatch": {
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "properties": {
+                "emails": {
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "emails"
+              ]
+            },
+            {
+              "properties": {
+                "identifiers": {
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "identifiers"
+              ]
+            }
+          ],
+          "x-rule": "any_of(emails, identifiers)"
+        }
+      ],
+      "description": "What a publisher knows about the person a record is about, for a reader to match against the people it holds. Needs emails or identifiers, or both.",
+      "properties": {
+        "emails": {
+          "description": "Compared case-insensitively.",
+          "items": {
+            "$ref": "#/$defs/email"
+          },
+          "type": "array"
+        },
+        "identifiers": {
+          "description": "The person's ids in other systems, matched before emails.",
+          "items": {
+            "$ref": "#/$defs/identifier"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "For people to read when resolving a match; never matched on.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "produced_by": {
+      "description": "What wrote the file.",
+      "properties": {
+        "app": {
+          "description": "The app or tool, such as track or tolerance.monorail.tools.",
+          "type": "string"
+        },
+        "build": {
+          "description": "Its version or build.",
+          "type": "string"
+        },
+        "output": {
+          "description": "Which of its outputs, when it has several.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app"
+      ],
+      "type": "object"
+    },
+    "refString": {
+      "description": "A reference to another record, kind:key, optionally #part.",
+      "pattern": "^[a-z][a-z-]*:[a-z0-9-]+(#[a-z0-9-]+)?$",
+      "type": "string"
+    },
+    "sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "slug": {
+      "description": "A lowercase key made of letters, digits and single hyphens.",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "source": {
+      "description": "What the file was built from.",
+      "properties": {
+        "as_of": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "refs": {
+          "description": "Identifiers in that system, such as commit ids.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "system": {
+          "description": "The system of record, such as track.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "system"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Definitions every Legible Records type can use.",
+  "properties": {
+    "$type": {
+      "const": "org.legiblerecords.common"
+    },
+    "version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "$type",
+    "version"
+  ],
+  "title": "common",
+  "type": "object"
+}

@@ -1,0 +1,318 @@
+{
+  "$id": "https://monorail.tech/schemas/tech.monorail.policy.document/v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "x-rule": "not_after(acknowledgment_from, revision)"
+    }
+  ],
+  "description": "A policy as it is shown to people - its text, its own revision and its status. Whichever system shows a policy publishes it, under its own domain; acknowledgments point at it with an external reference pinning its revision and content hash.",
+  "examples": [
+    {
+      "$type": "tech.monorail.policy.document",
+      "body": "# Access control\n\nEveryone signs in with SSO and a passkey.\n",
+      "effective_date": "2026-11-01",
+      "id": "access-control",
+      "owner_role": "role:security-lead",
+      "revision": 3,
+      "status": "published",
+      "title": "Access control",
+      "version": 1
+    },
+    {
+      "$type": "tech.monorail.policy.document",
+      "approved_at": "2026-11-20",
+      "approved_by": {
+        "emails": [
+          "dana@acme.example"
+        ],
+        "name": "Dana Ortiz"
+      },
+      "body": "# Account security\n\nEvery company account uses multi-factor authentication.\n",
+      "effective_date": "2026-11-20",
+      "history": [
+        {
+          "approved_at": "2026-05-28",
+          "approved_by": {
+            "emails": [
+              "dana@acme.example"
+            ],
+            "name": "Dana Ortiz"
+          },
+          "label": "2.0",
+          "revision": 2
+        },
+        {
+          "approved_at": "2025-08-29",
+          "approved_by": {
+            "name": "Lee Park"
+          },
+          "label": "1.0",
+          "revision": 1
+        }
+      ],
+      "id": "account-security",
+      "label": "2.0.1",
+      "revision": 3,
+      "status": "published",
+      "summary": "Added the MFA requirement for every company account.",
+      "title": "Account security",
+      "version": 1
+    }
+  ],
+  "properties": {
+    "$type": {
+      "const": "tech.monorail.policy.document"
+    },
+    "acknowledgment_from": {
+      "description": "Acknowledging this revision, or any from this one on, counts for this revision. Absent means only this revision's own acknowledgments count.",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "approved_at": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/date",
+      "description": "The day this revision was approved."
+    },
+    "approved_by": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "minLength": 1
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "emails": {
+                "minItems": 1
+              }
+            },
+            "required": [
+              "emails"
+            ]
+          },
+          "x-rule": "requires(name, emails)"
+        }
+      ],
+      "description": "Who approved this revision, as the client gives it - a name and always a work email, so a reader can match the person. Absent while the revision is a draft.",
+      "properties": {
+        "emails": {
+          "description": "At least one work address.",
+          "items": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/email"
+          },
+          "type": "array",
+          "x-data": [
+            "user.contact.email.work"
+          ]
+        },
+        "identifiers": {
+          "description": "Their ids in other systems.",
+          "items": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/identifier"
+          },
+          "type": "array",
+          "x-data": [
+            "user.unique_id"
+          ]
+        },
+        "name": {
+          "description": "The name as the client gives it.",
+          "type": "string",
+          "x-data": [
+            "user.name"
+          ]
+        }
+      },
+      "required": [
+        "emails",
+        "name"
+      ],
+      "type": "object"
+    },
+    "body": {
+      "description": "The policy text, in Markdown.",
+      "type": "string"
+    },
+    "effective_date": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/date"
+    },
+    "history": {
+      "description": "The revisions before this one, newest first, one row each. Writers keep it newest first, with each row's revision below the record's own and none repeated; schema validation doesn't enforce this. A row's approver needs a name; an email is optional there, since older approvals are often known by name alone.",
+      "items": {
+        "properties": {
+          "approved_at": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/date",
+            "description": "The day that revision was approved."
+          },
+          "approved_by": {
+            "description": "Who approved that revision.",
+            "properties": {
+              "emails": {
+                "items": {
+                  "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/email"
+                },
+                "type": "array",
+                "x-data": [
+                  "user.contact.email.work"
+                ]
+              },
+              "identifiers": {
+                "items": {
+                  "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/identifier"
+                },
+                "type": "array",
+                "x-data": [
+                  "user.unique_id"
+                ]
+              },
+              "name": {
+                "description": "The name as the client gives it.",
+                "type": "string",
+                "x-data": [
+                  "user.name"
+                ]
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "effective_date": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/date",
+            "description": "When that revision took effect."
+          },
+          "label": {
+            "description": "That revision's own name, such as 2.0.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision this row describes.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "summary": {
+            "description": "What changed in that revision, in a sentence.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "id": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug",
+      "description": "Such as access-control, for references like policy:access-control."
+    },
+    "label": {
+      "description": "The version's own name in its source, such as 2.0. revision is its number.",
+      "type": "string"
+    },
+    "owner_role": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/refString",
+      "description": "When the role travels in the same bundle.",
+      "ref": "role"
+    },
+    "owner_role_ref": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/externalRef",
+      "description": "When the role travels elsewhere."
+    },
+    "produced_by": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/produced_by"
+    },
+    "review_by": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/date"
+    },
+    "revision": {
+      "description": "The policy's own revision number, raised on every published change. Not the type's version.",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "signature": {
+      "description": "The publishing system's own signature over this record, beside any bundle signature. ML-DSA-65 (or Ed25519, for what was signed before) over \"tech.monorail.policy.document v1\" and a newline, then the record's content line without the signature field - its canonical line without produced_by, source and the final newline (records.md § Content lines) - by the key named here in that publisher's key set. Republishing the record with new provenance keeps it valid. A signature by a retired key still verifies; one by a revoked key never does. A signature is evidence only when its publisher is one the reader already trusts to publish the policy, normally the policy's publisher or the bundle's signer; any other is shown as unverified, as is one that fails to verify or has an alg other than ml-dsa-65 and ed25519, or one that isn't its key's (Legible Records records.md § Algorithms). A failed signature never makes a bundle bad_bundle.",
+      "properties": {
+        "alg": {
+          "description": "The signature algorithm. Writers sign with ml-dsa-65.",
+          "examples": [
+            "ml-dsa-65",
+            "ed25519"
+          ],
+          "type": "string"
+        },
+        "key": {
+          "description": "The key's id in that key set.",
+          "type": "string"
+        },
+        "publisher": {
+          "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain",
+          "description": "Whose key set holds the key."
+        },
+        "value": {
+          "description": "The signature, in canonical base64url without padding, of its alg's length (3,309 bytes for ml-dsa-65, 64 for ed25519). Not a pattern, so that v1 stays compatible; a value that isn't one doesn't verify.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "alg",
+        "key",
+        "publisher",
+        "value"
+      ],
+      "type": "object"
+    },
+    "source": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/source"
+    },
+    "source_fields": {
+      "description": "The source's own fields that no field here covers, under the source's names. Readers keep it and don't interpret it. Never a personal value that a field here would label.",
+      "type": "object"
+    },
+    "statements": {
+      "description": "Its passages, when they travel in the same bundle.",
+      "items": {
+        "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/refString",
+        "ref": "statement"
+      },
+      "type": "array"
+    },
+    "status": {
+      "examples": [
+        "draft",
+        "published",
+        "retired"
+      ],
+      "type": "string"
+    },
+    "summary": {
+      "description": "What changed in this revision, in a sentence.",
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "$type",
+    "version",
+    "body",
+    "effective_date",
+    "id",
+    "revision",
+    "status",
+    "title"
+  ],
+  "title": "policy",
+  "type": "object"
+}

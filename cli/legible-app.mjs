@@ -6,7 +6,8 @@
 //
 //   legible-app build  <appDir>
 //   legible-app deploy <appDir>        --url URL --token TOKEN
-//   legible-app dev    <appDir>...     [--fixture NAME]   (a local host; see cli/dev.mjs)
+//   legible-app dev    <appDir>...     [--fixture NAME] [--records FILE]   (a local host; see cli/dev.mjs;
+//                --records loads a Legible Records bundle into the apps that emit its types)
 //   legible-app check  <appDir> [--fixture NAME] [--json FILE]   (drives the app as a black box on a throwaway
 //                host and reports leaks, missing tier checks, injection and 5xx; see cli/check.mjs.
 //                Exit 0: no high finding; 1: one or more; 2: it couldn't run. Ports as legible-app dev)
@@ -256,7 +257,7 @@ export async function run(argv, commands = {}) {
   }
   if (cmd === "dev") {
     const { dev } = await import("./dev.mjs");
-    await dev(o._.slice(1), { fixture: o.fixture?.[0] });
+    await dev(o._.slice(1), { fixture: o.fixture?.[0], records: o.records?.[0] });
     return;
   }
   if (cmd === "check") {
