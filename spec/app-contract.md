@@ -402,7 +402,8 @@ apply(actorToken, intent: string, ops: Op[], { id, group }?: { id?: string; grou
   doesn't matter: a replay is answered the same whoever sends it, and the
   journal keeps the first sender as the one who acted. Ids are per app: two
   apps may use the same `id` for different intents. A runtime may journal
-  each applied intent; it remembers an `id` for at least as long as it keeps
+  each applied intent (as [`journal/1`](runtime-profiles.md#journal1)
+  promises); it remembers an `id` for at least as long as it keeps
   the intent's entry, and an intent resent after that may be applied again.
 - **`group`** is shared by the intents that make up one larger action, such
   as an import too large for one intent: a string of at most 64 characters,

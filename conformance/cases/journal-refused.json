@@ -1,0 +1,13 @@
+{
+  "id": "journal-refused",
+  "title": "An intent refused writes no entry",
+  "requires": ["journal/1"],
+  "steps": [
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/put?key=jr-one&note=start", "headers": {"origin": "{app}"}, "says": "a record to guard on", "expect": {"status": 200, "json": {"key": "jr-one"}}},
+    {"as": "sam", "path": "/api/journal?limit=1", "says": "where the journal stands", "saveJson": {"n": "newest"}, "expect": {"status": 200, "journal": true}},
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/apply", "headers": {"origin": "{app}"}, "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"jr-two\",\"fields\":{\"note\":\"two\"}},{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"jr-one\",\"fields\":{\"note\":\"again\"},\"expect\":{\"absent\":true}}]}", "says": "an intent whose guard fails", "expect": {"status": 403, "bodyIncludes": "refused: op 1: conflict"}},
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/apply", "headers": {"origin": "{app}"}, "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.decision\",\"key\":\"jr-three\",\"fields\":{\"decision\":\"x\"}}]}", "says": "one that writes a type it doesn't declare", "expect": {"status": 403, "bodyIncludes": "refused:"}},
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/remove?type=example.probe.note&key=jr-none", "headers": {"origin": "{app}"}, "says": "a remove of a key with no record", "expect": {"status": 200, "json": {"removed": false}}},
+    {"as": "sam", "path": "/api/journal?after={var:n}", "says": "no entry for any of them: the journal stands where it did", "expect": {"status": 200, "journal": {"newest": "{var:n}", "entries": []}}}
+  ]
+}

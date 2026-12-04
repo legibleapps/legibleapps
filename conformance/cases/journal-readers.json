@@ -1,0 +1,23 @@
+{
+  "id": "journal-readers",
+  "title": "A reader credential a signer makes reads the journal and nothing else, never from a browser, and not once removed",
+  "requires": ["journal/1"],
+  "steps": [
+    {"method": "POST", "as": "sam", "path": "/api/journal/readers", "headers": {"origin": "{host}", "content-type": "application/json"}, "body": "{\"name\":\"conformance-reader\"}", "says": "sam makes a reader", "saveJson": {"token": "token"}, "expect": {"status": 201, "json": {"name": "conformance-reader"}}},
+    {"method": "POST", "as": "sam", "path": "/api/journal/readers", "headers": {"origin": "{host}", "content-type": "application/json"}, "body": "{\"name\":\"conformance-reader\"}", "says": "a name in use is refused", "expect": {"status": 409}},
+    {"method": "POST", "as": "sam", "path": "/api/journal/readers", "headers": {"origin": "{host}", "content-type": "application/json"}, "body": "{\"name\":\"Not a name\"}", "says": "and a name that isn't one", "expect": {"status": 400}},
+    {"as": "sam", "path": "/api/journal/readers", "says": "the readers are listed, never their tokens", "expect": {"status": 200, "bodyIncludes": "conformance-reader", "bodyExcludes": "{var:token}"}},
+    {"method": "POST", "as": "alice", "path": "/api/journal/readers", "headers": {"origin": "{host}", "content-type": "application/json"}, "body": "{\"name\":\"staff-reader\"}", "says": "staff can't make one", "expect": {"status": 401}},
+    {"path": "/api/journal", "headers": {"authorization": "Bearer {var:token}"}, "says": "the reader reads the journal", "expect": {"status": 200, "journal": true}},
+    {"path": "/api/journal/readers", "headers": {"authorization": "Bearer {var:token}"}, "says": "and nothing else: not the readers", "expect": {"status": 401}},
+    {"method": "POST", "path": "/api/journal/readers", "headers": {"authorization": "Bearer {var:token}", "content-type": "application/json"}, "body": "{\"name\":\"another\"}", "says": "it can't make one", "expect": {"status": 401}},
+    {"method": "DELETE", "path": "/api/journal/readers/conformance-reader", "headers": {"authorization": "Bearer {var:token}"}, "says": "or remove one", "expect": {"status": 401}},
+    {"path": "/api/journal", "headers": {"authorization": "Bearer {var:token}", "origin": "{host}"}, "says": "with an Origin, it is refused", "expect": {"status": 403}},
+    {"path": "/api/journal", "headers": {"authorization": "Bearer {var:token}", "cookie": "a=b"}, "says": "with a Cookie", "expect": {"status": 403}},
+    {"path": "/api/journal", "headers": {"authorization": "Bearer {var:token}", "sec-fetch-site": "same-origin"}, "says": "with Sec-Fetch-Site", "expect": {"status": 403}},
+    {"method": "DELETE", "as": "sam", "path": "/api/journal/readers/conformance-reader", "headers": {"origin": "{host}"}, "says": "sam removes the reader", "expect": {"status": 200}},
+    {"path": "/api/journal", "headers": {"authorization": "Bearer {var:token}"}, "says": "its token reads nothing now", "expect": {"status": 401}},
+    {"as": "sam", "path": "/api/journal/readers", "says": "and it is no longer listed", "expect": {"status": 200, "bodyExcludes": "conformance-reader"}},
+    {"method": "DELETE", "as": "sam", "path": "/api/journal/readers/conformance-reader", "headers": {"origin": "{host}"}, "says": "removing it again: no such reader", "expect": {"status": 404}}
+  ]
+}

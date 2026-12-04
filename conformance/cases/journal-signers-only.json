@@ -1,0 +1,12 @@
+{
+  "id": "journal-signers-only",
+  "title": "Only a signer reads the journal: staff and nobody are refused",
+  "requires": ["journal/1"],
+  "steps": [
+    {"as": "sam", "path": "/api/journal", "says": "a signer reads it", "expect": {"status": 200, "journal": true}},
+    {"as": "alice", "path": "/api/journal", "says": "staff can't", "expect": {"status": 401}},
+    {"path": "/api/journal", "says": "nor can nobody", "expect": {"status": 401}},
+    {"path": "/api/journal", "headers": {"authorization": "Bearer journal.not-a-token"}, "says": "nor a reader token no signer made", "expect": {"status": 401}},
+    {"as": "alice", "path": "/api/journal/readers", "says": "staff don't see the readers", "expect": {"status": 401}}
+  ]
+}

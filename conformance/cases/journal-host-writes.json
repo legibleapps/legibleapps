@@ -1,0 +1,13 @@
+{
+  "id": "journal-host-writes",
+  "title": "A record the host writes itself, a signer's approval of a release, is an entry with output host",
+  "requires": ["journal/1", "releases/1"],
+  "steps": [
+    {"method": "PUT", "as": "sam", "path": "/api/publishers/journal.example", "headers": {"origin": "{host}", "content-type": "application/json"}, "body": "{\"keys\":[{\"id\":\"k1\",\"publicKey\":\"{publicKey:journal.example/k1}\"}]}", "says": "sam pins journal.example's key k1", "expect": {"status": 200}},
+    {"method": "POST", "as": "sam", "path": "/api/releases", "headers": {"origin": "{host}"}, "release": {"id": "journal-host", "sequence": 1, "key": "journal.example/k1"}, "says": "a release is taken", "expect": {"status": 201}, "saveJson": {"r": "id"}},
+    {"as": "sam", "path": "/releases/{var:r}", "says": "its page", "expect": {"status": 200}, "saveForm": {"f": "/releases/{var:r}/approve"}},
+    {"as": "sam", "path": "/api/journal?limit=1", "says": "where the journal stands", "saveJson": {"n": "newest"}, "expect": {"status": 200, "journal": true}},
+    {"method": "POST", "as": "sam", "path": "/releases/{var:r}/approve", "headers": {"origin": "{host}", "content-type": "application/x-www-form-urlencoded"}, "body": "{var:f}", "says": "sam approves it: the host writes an approval record", "expect": {"status": 200}},
+    {"as": "sam", "path": "/api/journal?after={var:n}", "says": "the approval is an entry of the host's own, sam its actor", "expect": {"status": 200, "journal": {"after": "{var:n}", "entries": [{"produced_by": {"app": "host", "output": "host"}, "actor": {"person": {"name": "Sam"}, "role": "signer"}, "ops": {"length": 1, "0": {"op": "put", "record": {"type": "org.legibleapps.app-approval"}}}}]}}}
+  ]
+}

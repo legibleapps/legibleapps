@@ -115,7 +115,7 @@ Steps run in order. Most are one request:
 | `says` | What the step shows, for the report |
 | `expect` | What must be true of the response, below |
 | `saveBodyAs` | Save the response body under a name; `{var:<name>}` in a later step's `path`, `headers` or `body` is that body |
-| `saveJson` | `{ "<name>": "<key>" }`: save a top-level key of a JSON body, as text, under a name, used as `{var:<name>}` is |
+| `saveJson` | `{ "<name>": "<key>" }`: save a top-level key of a JSON body, as text, under a name, used as `{var:<name>}` is. The key may instead be a path of keys and list indexes joined by dots, a negative index counting from the end: `"entries.0.log.seq"` |
 | `saveQuery` | `{ "<name>": "<parameter>" }`: a query parameter of the redirect's `Location`, saved under a name |
 | `native` | Sign the request as a native app (`native-apps/1`): a key's name, or `{ key, tamper, signFor }`. The runner makes a key pair (P-256 and ML-DSA-65) for each name the first time a case names it, kept for that case. `tamper`: `skew` (made ten minutes ago), `body` (a body signed other than the one sent), `unenrolled` (a key never enrolled), or `p256` or `mldsa65` (that one of the two signatures made with another key); `signFor`, an app id whose hostname the signature names instead |
 | `enroll` | In place of `path`, `method` and `body`: the key enrolls, as the profile says, `{ key, via, with, label }`: `via` `token` or `code`, `with` the token or code (placeholders filled). To see refusals: `proof` `wrong` (another key pair's), `p256` or `mldsa65` (that signature another key's) or `none`, `verifier` `wrong`, and `shares` `{ from, half }` for a new pair whose `p256` or `mlDsa65` key is the named key's. A `201` makes the key enrolled, as the id the answer gave |
@@ -139,12 +139,6 @@ Steps run in order. Most are one request:
 | `bodyIncludes`, `bodyExcludes` | the body does, or doesn't, contain this text (placeholders filled) |
 | `minSeconds` | the answer took at least this long (for a call that has to wait) |
 | `maxSeconds` | the answer took at most this long (for a limit that must stop something in time) |
-
-A `minSeconds` or `maxSeconds` may instead be `{ "param", "times", "plus" }`:
-a parameter of a profile the case requires, times `times` (1 if absent),
-plus `plus` seconds (0), for a time that depends on what the runtime
-declared. `{ "param": "cpuMs", "times": 0.002, "plus": 1 }` is twice
-`cpuMs` in seconds, and one more.
 | `json` | the body is JSON, and each top-level key named has this value |
 | `jsonAbsent` | the body is JSON, and has none of these top-level keys |
 | `either` | a list of expects: any one of them holds, as a whole |
@@ -155,6 +149,32 @@ declared. `{ "param": "cpuMs", "times": 0.002, "plus": 1 }` is twice
 | `records` | the body is the host's records export (`{ records: [...] }`, `releases/1`), and for each object listed, some record has everything it names, as `entries` |
 | `recordsVerified` | `true`: every record on that page has its own `signature` that verifies, as the contract's § A record's signature says, by a key in the host's key set at `/.well-known/legible-records/keys.json` |
 | `signedRecord` | the body is JSON, and its member of this name is a record whose own `signature` verifies the same way, and covers its stamped `by` |
+| `journal` | `true`, or `{ after, newest, entries }`: the body is a page of the journal (`journal/1`), checked whole, below |
+
+A `minSeconds` or `maxSeconds` may instead be `{ "param", "times", "plus" }`:
+a parameter of a profile the case requires, times `times` (1 if absent),
+plus `plus` seconds (0), for a time that depends on what the runtime
+declared. `{ "param": "cpuMs", "times": 0.002, "plus": 1 }` is twice
+`cpuMs` in seconds, and one more.
+
+`journal` checks every entry on the page, as `journal/1` defines it: an
+`org.legiblerecords.intent` v1, `produced_by.app` `host`, its `id` ending
+in its `output`'s app id; numbered one more than the entry before it on
+the page, and its `log.prev` that entry's content hash (its canonical line
+without `produced_by`, `source` and any op's `body`, SHA-256); its `sig`
+verifying, by a key in the host's key set, over `legible-records/v1
+intent\n` and its canonical line without `sig` and bodies, and not under
+another context; each remove naming the hash it removed; and each put's
+body on the page, its bytes' SHA-256 its attachment's, the record's
+canonical line and `\n`, of the op's type and key, its content hash the
+op's. The runner remembers each entry a case reads, so an entry read in a
+later step is checked against it, and against the one before it read
+earlier: a chain across pages. `after` is the `seq` the first entry
+follows, and `newest` the page's `newest` (each a number, or text with
+placeholders filled); `entries` holds one object for each entry on the
+page, in order, each matched as `entries` matches but with `null` for a
+member that must be absent (an op's `previous`, on a create). A list is
+matched by its indexes, and `length`: `{ "length": 1, "0": { … } }`.
 
 Messages a runtime gives (such as `record type not granted`) are part of
 the contract where a case checks them; the contract says which.

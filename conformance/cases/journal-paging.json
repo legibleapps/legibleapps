@@ -1,0 +1,22 @@
+{
+  "id": "journal-paging",
+  "title": "The journal reads by after and limit, a page after newest is empty, and a query it can't read is refused",
+  "requires": ["journal/1"],
+  "steps": [
+    {"as": "sam", "path": "/api/journal?limit=1", "says": "where the journal stands", "saveJson": {"n": "newest"}, "expect": {"status": 200, "journal": true}},
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/put?key=jp-one&note=one", "headers": {"origin": "{app}"}, "says": "a write", "expect": {"status": 200, "json": {"key": "jp-one"}}},
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/put?key=jp-two&note=two", "headers": {"origin": "{app}"}, "says": "another", "expect": {"status": 200, "json": {"key": "jp-two"}}},
+    {"as": "sam", "path": "/api/journal?after={var:n}&limit=1", "says": "limit 1: the first", "expect": {"status": 200, "journal": {"after": "{var:n}", "entries": [{"ops": {"0": {"record": {"type": "example.probe.note", "key": "jp-one"}}}}]}}, "saveJson": {"p1": "entries.0.log.seq"}},
+    {"as": "sam", "path": "/api/journal?after={var:p1}&limit=1000", "says": "after it: the second, and the page ends at newest", "expect": {"status": 200, "journal": {"after": "{var:p1}", "entries": [{"ops": {"0": {"record": {"type": "example.probe.note", "key": "jp-two"}}}}]}}, "saveJson": {"last": "newest"}},
+    {"as": "sam", "path": "/api/journal?after={var:last}", "says": "after newest: an empty page", "expect": {"status": 200, "journal": {"entries": []}}},
+    {"as": "sam", "path": "/api/journal?after={var:last}&wait=0", "says": "wait 0 doesn't wait", "expect": {"status": 200, "journal": {"entries": []}}},
+    {"as": "sam", "path": "/api/journal?after=-1", "says": "after is a whole number", "expect": {"status": 400}},
+    {"as": "sam", "path": "/api/journal?after=first", "says": "not a word", "expect": {"status": 400}},
+    {"as": "sam", "path": "/api/journal?limit=0", "says": "limit is 1 to 1000", "expect": {"status": 400}},
+    {"as": "sam", "path": "/api/journal?limit=1001", "says": "not more", "expect": {"status": 400}},
+    {"as": "sam", "path": "/api/journal?limit=ten", "says": "not a word", "expect": {"status": 400}},
+    {"as": "sam", "path": "/api/journal?wait=61", "says": "wait is 0 to 60", "expect": {"status": 400}},
+    {"as": "sam", "path": "/api/journal?wait=-1", "says": "not less", "expect": {"status": 400}},
+    {"as": "sam", "path": "/api/journal?wait=soon", "says": "not a word", "expect": {"status": 400}}
+  ]
+}

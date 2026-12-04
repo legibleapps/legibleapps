@@ -1,0 +1,13 @@
+{
+  "id": "journal-wait",
+  "title": "A read with wait is answered once an entry is written, and otherwise when the wait ends",
+  "requires": ["journal/1"],
+  "steps": [
+    {"as": "sam", "path": "/api/journal?limit=1", "says": "where the journal stands", "saveJson": {"n": "newest"}, "expect": {"status": 200, "journal": true}},
+    {"as": "sam", "path": "/api/journal?after={var:n}&wait=30", "background": "reader", "says": "a reader waits for the next entry", "expect": {"status": 200, "minSeconds": 1.5, "maxSeconds": 12, "journal": {"after": "{var:n}", "entries": [{"ops": {"0": {"record": {"type": "example.probe.note", "key": "jw-one"}}}}]}}},
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/put?key=jw-one&note=woke", "headers": {"origin": "{app}"}, "says": "two seconds later, a write", "expect": {"status": 200, "json": {"key": "jw-one"}}, "delayMs": 2000},
+    {"await": "reader", "says": "the reader is answered with it, not at the end of its wait"},
+    {"as": "sam", "path": "/api/journal?limit=1", "says": "where the journal stands now", "saveJson": {"m": "newest"}, "expect": {"status": 200, "journal": true}},
+    {"as": "sam", "path": "/api/journal?after={var:m}&wait=3", "says": "with nothing written, the read is held until the wait ends", "expect": {"status": 200, "minSeconds": 2.5, "maxSeconds": 12, "journal": {"entries": []}}}
+  ]
+}

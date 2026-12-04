@@ -1,0 +1,9 @@
+{
+  "id": "journal-access-log",
+  "title": "With access-log/1, a read of the journal is an export entry",
+  "requires": ["journal/1", "access-log/1"],
+  "steps": [
+    {"as": "sam", "path": "/api/journal?limit=1", "says": "a signer reads the journal", "expect": {"status": 200, "journal": true}},
+    {"as": "sam", "path": "/api/access-log?kind=export&since=15m&limit=1000", "retrySeconds": 5, "says": "and the read is an entry: an export, by them, of the journal", "expect": {"status": 200, "entries": [{"kind": "export", "who": {"sub": "sam"}, "method": "GET", "path": "/api/journal"}]}}
+  ]
+}
