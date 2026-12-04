@@ -10,7 +10,9 @@
 //   legible-app check  <appDir> [--fixture NAME] [--json FILE]   (drives the app as a black box on a throwaway
 //                host and reports leaks, missing tier checks, injection and 5xx; see cli/check.mjs.
 //                Exit 0: no high finding; 1: one or more; 2: it couldn't run. Ports as legible-app dev)
-//   legible-app records [--type T]...  --url URL --token TOKEN [--out file]
+//   legible-app records [--type T]...  --url URL --token TOKEN [--out file | --bundle FILE.zip | --dir DIR] [--schemas DIR]...
+//                (--bundle packs the records as a Legible Records bundle, --dir writes that bundle unpacked into a new
+//                or empty directory; each checks the records against every DIR/<type>/v<n>.json under --schemas)
 //   legible-app verify <recordsFile>   --url URL   (against the host's key set: every key it has used)
 //   legible-app keys rotate --url URL        (a new record key; the old one is retired, its records still verify)
 //   legible-app keys revoke <keyId> --url URL (after a compromise: what that key signed stops verifying)
@@ -145,6 +147,13 @@ export async function run(argv, commands = {}) {
       all.push(...records);
       if (!next || records.length < 500) break;
       after = next;
+    }
+    if (o.bundle || o.dir) {
+      const { packRecords, readSchemas, unpackBundle } = await import("./lib/records-bundle.js");
+      const { zip } = packRecords(all, readSchemas(o.schemas ?? []));
+      if (o.bundle) writeFileSync(o.bundle[0], zip);
+      if (o.dir) unpackBundle(zip, o.dir[0]);
+      return;
     }
     const text = JSON.stringify(all, null, 2);
     if (o.out) writeFileSync(o.out[0], text);

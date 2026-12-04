@@ -1,0 +1,128 @@
+{
+  "$id": "https://monorail.tech/schemas/tech.monorail.controls.control/v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What the organization does to make its commitments true. Framework criteria it meets are control-mapping records; the policy passages that rely on it are statement records.",
+  "examples": [
+    {
+      "$type": "tech.monorail.controls.control",
+      "applies_to": [
+        {
+          "type": "tech.monorail.systems.system",
+          "where": [
+            "status = active",
+            "production = true",
+            "exposure in (internet-facing, authenticated)",
+            "level in (confidential, restricted)"
+          ]
+        }
+      ],
+      "body": "Every company account signs in through SSO with a passkey or authenticator app.",
+      "expects": [
+        {
+          "type": "tech.monorail.systems.system",
+          "where": [
+            "auth.mfa = required"
+          ]
+        }
+      ],
+      "id": "mfa",
+      "owner": "Security lead",
+      "owner_role": "role:security-lead",
+      "status": "active",
+      "title": "Multi-factor sign-in",
+      "version": 1
+    }
+  ],
+  "properties": {
+    "$type": {
+      "const": "tech.monorail.controls.control"
+    },
+    "applies_to": {
+      "description": "What it covers, as filters, each picking the records of one type it applies to, such as active production systems that hold confidential data. scope and audience stay, as the text people wrote.",
+      "items": {
+        "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/filter"
+      },
+      "type": "array"
+    },
+    "assess_every_months": {
+      "description": "How long an assessment lasts; 12 when absent.",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "audience": {
+      "description": "The people it covers, by name.",
+      "type": "string"
+    },
+    "body": {
+      "description": "What is done, in Markdown.",
+      "type": "string"
+    },
+    "due": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/date",
+      "description": "When it is meant to be in place."
+    },
+    "expects": {
+      "description": "What a covered record must meet for the control to be met, as filters, one for each type it covers. A covered record meets it when it is in every expects filter for its type, and each filter's type is one applies_to covers. Left out when the test needs more than conditions.",
+      "items": {
+        "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/filter"
+      },
+      "type": "array"
+    },
+    "id": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug",
+      "description": "Such as mfa, for references like control:mfa."
+    },
+    "owner": {
+      "description": "The owning role or person, by name.",
+      "type": "string"
+    },
+    "owner_role": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/refString",
+      "description": "The owning role, when it travels in the same bundle.",
+      "ref": "role"
+    },
+    "owner_role_ref": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/externalRef",
+      "description": "The owning role, when it travels elsewhere."
+    },
+    "produced_by": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/produced_by"
+    },
+    "scope": {
+      "description": "The systems it covers, by name.",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/source"
+    },
+    "source_fields": {
+      "description": "The source's own fields that no field here covers, under the source's names. Readers keep it and don't interpret it. Never a personal value that a field here would label.",
+      "type": "object"
+    },
+    "status": {
+      "examples": [
+        "proposed",
+        "active",
+        "retired"
+      ],
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "$type",
+    "version",
+    "body",
+    "id",
+    "owner",
+    "status",
+    "title"
+  ],
+  "title": "control",
+  "type": "object"
+}
