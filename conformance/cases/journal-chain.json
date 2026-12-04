@@ -1,0 +1,16 @@
+{
+  "id": "journal-chain",
+  "title": "Entries are numbered one apart, each chained to the one before, and signed by the host under the intent context",
+  "requires": ["journal/1"],
+  "steps": [
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/remove?type=example.probe.note&key=jc-one", "headers": {"origin": "{app}"}, "says": "start without jc-one, whatever an earlier run left", "expect": {"status": 200}},
+    {"as": "sam", "path": "/api/journal?limit=1", "says": "where the journal stands", "saveJson": {"n": "newest"}, "expect": {"status": 200, "journal": true}},
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/put?key=jc-one&note=first", "headers": {"origin": "{app}"}, "says": "a write", "expect": {"status": 200, "json": {"key": "jc-one"}}},
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/put?key=jc-one&note=second", "headers": {"origin": "{app}"}, "says": "another", "expect": {"status": 200, "json": {"key": "jc-one"}}},
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/apply", "headers": {"origin": "{app}"}, "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"remove\",\"type\":\"example.probe.note\",\"key\":\"jc-one\"}]}", "says": "and a third, an intent", "expect": {"status": 200}},
+    {"as": "sam", "path": "/api/journal?after={var:n}&limit=1", "says": "one page at a time: the first", "expect": {"status": 200, "journal": {"after": "{var:n}", "entries": [{"name": "emit"}]}}, "saveJson": {"p1": "entries.0.log.seq"}},
+    {"as": "sam", "path": "/api/journal?after={var:p1}&limit=1", "says": "the second, chained to the first read before", "expect": {"status": 200, "journal": {"after": "{var:p1}", "entries": [{"name": "emit"}]}}, "saveJson": {"p2": "entries.0.log.seq"}},
+    {"as": "sam", "path": "/api/journal?after={var:p2}&limit=1", "says": "the third, chained to the second", "expect": {"status": 200, "journal": {"after": "{var:p2}", "entries": [{"name": "probe.pair"}]}}},
+    {"as": "sam", "path": "/api/journal?after={var:n}", "says": "the three on one page: the same entries, chained, each signed", "expect": {"status": 200, "journal": {"after": "{var:n}", "entries": [{"name": "emit"}, {"name": "emit"}, {"name": "probe.pair"}]}}}
+  ]
+}

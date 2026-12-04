@@ -151,6 +151,13 @@ test("every case is well formed", () => {
         assert.equal(s.body, undefined, `${f}: a step's body is its release or its body, not both`);
       }
       assert.ok(s.expect && Object.keys(s.expect).length, `${f}: every request step expects something`);
+      // journal: true, or { after, newest, entries } (conformance/run.test.mjs, verifyJournal).
+      if (s.expect.journal !== undefined && s.expect.journal !== true) {
+        const j = s.expect.journal;
+        assert.ok(j && typeof j === "object" && Object.keys(j).every((k) => ["after", "newest", "entries"].includes(k)), `${f}: journal is true or { after, newest, entries }`);
+        if (j.entries !== undefined) assert.ok(Array.isArray(j.entries), `${f}: journal.entries is a list`);
+        assert.ok((c.requires ?? []).includes("journal/1"), `${f}: a journal expectation is journal/1's`);
+      }
       // priorSession: the session a person had before a sign-out the case made.
       if (s.priorSession !== undefined) {
         assert.ok(s.as, `${f}: priorSession is somebody's (as)`);

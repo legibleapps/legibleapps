@@ -531,6 +531,16 @@ async function signNative(step, url, method, body, vars) {
   return out;
 }
 
+// A member of a JSON value: the top-level key, or a path of keys and list
+// indexes joined by dots, a negative index counting from the end.
+function jsonAt(value, key) {
+  if (value !== null && typeof value === "object" && Object.hasOwn(value, key)) return value[key];
+  return key.split(".").reduce((v, k) => {
+    if (Array.isArray(v) && /^-?[0-9]+$/.test(k)) return v.at(Number(k));
+    return v !== null && typeof v === "object" ? v[k] : undefined;
+  }, value);
+}
+
 // Whether a value has everything `want` names: an object, each of its keys,
 // recursively; a string, the same text (placeholders filled, and a number
 // read as its text); anything else, the same value.
@@ -601,6 +611,131 @@ async function verifySignedRecord(res, name, at) {
   const record = JSON.parse(res.body)[name];
   assert.ok(record && typeof record === "object", `${at}: the body has a record under ${name}`);
   await checkRecordSignature(record, at, await hostKeys(at));
+}
+
+// The journal (runtime profile journal/1): a page of GET /api/journal,
+// checked whole. Every entry is an org.legiblerecords.intent v1 the host
+// produced, numbered one more than the entry before it on the page and
+// chained to it (log.prev, its content hash with op bodies left out), and to
+// any entry an earlier step of the case read; its sig verifies under the
+// intent context by a key in the host's key set; and each put's body is the
+// record as kept, its bytes' SHA-256 its attachment's and its content hash
+// the op's. want: true, or { after, newest, entries }: after, the seq the
+// page's first entry follows, and newest, the page's newest (each a number,
+// or text with placeholders filled); entries, one object per entry on the
+// page, in order, each matched as `entries` matches, except that null means
+// the member is absent.
+const JOURNAL = Symbol("journal");
+const sha256Hex = (text) => createHash("sha256").update(text, "utf8").digest("hex");
+// A record's or an entry's content hash: its canonical line without
+// produced_by and source (Legible Records § Content lines), and for an entry
+// without any op's body (§ The log).
+function contentHash(record) {
+  const { produced_by, source, ...content } = record;
+  if (Array.isArray(content.ops)) content.ops = content.ops.map(({ body, ...op }) => op);
+  return sha256Hex(specCanonical(content));
+}
+const HEX64 = /^[0-9a-f]{64}$/;
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+function matchesEntry(actual, want, fillText) {
+  if (want === null) return actual === undefined;
+  if (typeof want === "object") {
+    return actual !== null && typeof actual === "object" && Object.entries(want).every(([k, v]) => matchesEntry(actual[k], v, fillText));
+  }
+  return matches(actual, want, fillText);
+}
+async function verifyJournal(res, want, app, vars, at) {
+  const page = JSON.parse(res.body);
+  const { entries, bodies, oldest, newest, generation } = page;
+  assert.ok(Array.isArray(entries), `${at}: the journal's page has a list of entries`);
+  assert.ok(bodies && typeof bodies === "object" && !Array.isArray(bodies), `${at}: the page has bodies by SHA-256`);
+  assert.ok(Number.isInteger(newest) && newest >= 0, `${at}: newest is a whole number, not ${JSON.stringify(newest)}`);
+  assert.ok(oldest === null || (Number.isInteger(oldest) && oldest >= 1 && oldest <= newest + 1), `${at}: oldest is null or a seq, not ${JSON.stringify(oldest)}`);
+  assert.ok(typeof generation === "string" && generation, `${at}: the page names the generation`);
+  if (entries.length) {
+    assert.notEqual(oldest, null, `${at}: entries are held, so oldest isn't null`);
+    assert.ok(oldest <= entries[0].log?.seq, `${at}: oldest ${oldest} is after the page's first entry, ${entries[0].log?.seq}`);
+    assert.ok(entries.at(-1).log?.seq <= newest, `${at}: newest ${newest} is before the page's last entry, ${entries.at(-1).log?.seq}`);
+  }
+  const hostname = new URL(runtime.url(null)).hostname;
+  const keys = entries.length ? await hostKeys(at) : [];
+  const seen = (vars[JOURNAL] ??= new Map()); // seq → content hash, of entries the case has read
+  for (const [i, e] of entries.entries()) {
+    const shown = `entry ${e.log?.seq ?? i}`;
+    assert.equal(e.$type, "org.legiblerecords.intent", `${at}: ${shown} is an intent`);
+    assert.equal(e.version, 1, `${at}: ${shown} is version 1`);
+    assert.equal(e.produced_by?.app, "host", `${at}: ${shown} is produced by host`);
+    const output = e.produced_by?.output;
+    assert.ok(typeof output === "string" && output, `${at}: ${shown} names the app in produced_by.output`);
+    const suffix = SLUG.test(output) ? output : sha256Hex(output).slice(0, 16);
+    assert.ok(typeof e.id === "string" && e.id.endsWith(`-${suffix}`) && /^[a-z0-9]{1,64}$/.test(e.id.slice(0, -suffix.length - 1)),
+      `${at}: ${shown}'s id ${JSON.stringify(e.id)} is <intent id>-${suffix}`);
+    assert.equal(e.source?.system, "legible-app", `${at}: ${shown}'s source`);
+    assert.ok(typeof e.at === "string" && !Number.isNaN(Date.parse(e.at)), `${at}: ${shown} says when it was applied`);
+    assert.ok(typeof e.actor?.role === "string", `${at}: ${shown}'s actor has a role`);
+    if (e.actor?.person !== undefined) {
+      assert.ok(e.actor.person.identifiers?.some((x) => x.system === `legible-app:${hostname}`), `${at}: ${shown}'s person is the host's (legible-app:${hostname})`);
+    }
+    // Its place in the log.
+    const { seq, prev } = e.log ?? {};
+    assert.ok(Number.isInteger(seq) && seq >= 1, `${at}: ${shown} has a seq`);
+    assert.ok(typeof e.log.generation === "string" && e.log.generation, `${at}: ${shown} has a generation`);
+    if (i === 0 && want.after !== undefined) {
+      const after = Number(fill(String(want.after), app, vars));
+      assert.equal(seq, after + 1, `${at}: the page's first entry follows ${after}`);
+    }
+    if (i > 0) {
+      assert.equal(seq, entries[i - 1].log.seq + 1, `${at}: ${shown} is one more than the entry before it`);
+      assert.equal(prev, contentHash(entries[i - 1]), `${at}: ${shown}'s prev is the content hash of the entry before it, bodies left out`);
+    }
+    if (seen.has(seq - 1)) assert.equal(prev, seen.get(seq - 1), `${at}: ${shown}'s prev is the content hash of entry ${seq - 1}, read before`);
+    const hash = contentHash(e);
+    if (seen.has(seq)) assert.equal(hash, seen.get(seq), `${at}: ${shown} is the entry of that seq read before`);
+    // Its ops, and each put's body.
+    assert.ok(Array.isArray(e.ops) && e.ops.length, `${at}: ${shown} has ops`);
+    for (const [n, op] of e.ops.entries()) {
+      const where = `${at}: ${shown}, op ${n}`;
+      assert.ok(["put", "remove"].includes(op.op), `${where} is a put or a remove`);
+      assert.ok(typeof op.record?.type === "string" && typeof op.record?.key === "string", `${where} names a record's type and key`);
+      if (op.previous !== undefined) assert.match(op.previous, HEX64, `${where}'s previous is a content hash`);
+      if (op.op === "remove") {
+        assert.match(op.previous ?? "", HEX64, `${where}, a remove, names the content hash it removed`);
+        assert.equal(op.body, undefined, `${where}, a remove, has no body`);
+        continue;
+      }
+      assert.match(op.record.sha256 ?? "", HEX64, `${where}, a put, has its record's content hash`);
+      const b = op.body;
+      assert.ok(b && HEX64.test(b.sha256 ?? ""), `${where}, a put, has a body attachment`);
+      assert.equal(b.name, `${op.record.key}.json`, `${where}'s body is named <key>.json`);
+      assert.equal(b.media_type, "application/json", `${where}'s body is application/json`);
+      const text = bodies[b.sha256];
+      assert.equal(typeof text, "string", `${where}'s body is on the page`);
+      assert.equal(sha256Hex(text), b.sha256, `${where}'s body's bytes have the attachment's SHA-256`);
+      const record = JSON.parse(text);
+      assert.equal(text, `${specCanonical(record)}\n`, `${where}'s body is the record's canonical line and a newline`);
+      assert.equal(record.$type, op.record.type, `${where}'s body is a record of the op's type`);
+      assert.equal(record.id, op.record.key, `${where}'s body is the record of the op's key`);
+      assert.equal(contentHash(record), op.record.sha256, `${where}'s body's content hash is the op's`);
+    }
+    // Its signature, under the intent context, over its signed line.
+    const { sig, ...unsigned } = e;
+    assert.ok(sig && Object.hasOwn(ALGS, sig.alg) && typeof sig.signature === "string", `${at}: ${shown} has an ml-dsa-65 or ed25519 sig`);
+    assert.equal(sig.publisher, hostname, `${at}: ${shown}'s publisher is the host's hostname`);
+    const key = keys.find((k) => k.id === sig.key);
+    assert.ok(key, `${at}: ${shown}'s key ${sig.key} is in the host's key set`);
+    const line = specCanonical({ ...unsigned, ops: e.ops.map(({ body, ...op }) => op) });
+    assert.ok(verifiesWith(key, sig.alg, `legible-records/v1 intent\n${line}`, sig.signature), `${at}: ${shown}'s sig verifies`);
+    assert.ok(!verifiesWith(key, sig.alg, `legible-records/v1 manifest\n${line}`, sig.signature), `${at}: ${shown}'s sig is under the intent context`);
+    seen.set(seq, hash);
+  }
+  if (want.newest !== undefined) assert.equal(String(newest), fill(String(want.newest), app, vars), `${at}: newest`);
+  if (want.entries !== undefined) {
+    const fillText = (t) => fill(t, app, vars);
+    assert.equal(entries.length, want.entries.length, `${at}: the page has ${want.entries.length} entries, not ${entries.length}`);
+    for (const [i, w] of want.entries.entries()) {
+      assert.ok(matchesEntry(entries[i], w, fillText), `${at}: entry ${i} on the page has ${JSON.stringify(w)}: ${JSON.stringify(entries[i])}`);
+    }
+  }
 }
 
 // The access log's export (runtime profile access-log/1): its page's entries.
@@ -815,9 +950,12 @@ async function runStep(step, n, vars, running) {
       check(res, step.expect ?? {}, app, vars, at, (Date.now() - started) / 1000);
       if (step.expect?.recordsVerified) await verifyRecords(res, at);
       if (step.expect?.signedRecord) await verifySignedRecord(res, step.expect.signedRecord, at);
+      if (step.expect?.journal) await verifyJournal(res, step.expect.journal === true ? {} : step.expect.journal, app, vars, at);
       if (step.saveBodyAs) vars[step.saveBodyAs] = res.body;
-      // saveJson: { "<name>": "<top-level key>" }, that key's value as text.
-      for (const [name, key] of Object.entries(step.saveJson ?? {})) vars[name] = String(JSON.parse(res.body)[key]);
+      // saveJson: { "<name>": "<key>" }, that key's value as text: a
+      // top-level key, or a path of keys and list indexes joined by dots
+      // ("entries.0.log.seq"), a negative index counting from the end.
+      for (const [name, key] of Object.entries(step.saveJson ?? {})) vars[name] = String(jsonAt(JSON.parse(res.body), key));
       // saveQuery: { "<name>": "<parameter>" }, from the Location a redirect gave.
       for (const [name, param] of Object.entries(step.saveQuery ?? {})) {
         const value = new URL(res.headers.location ?? "", "http://x.invalid").searchParams.get(param);

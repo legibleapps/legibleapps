@@ -55,7 +55,7 @@ profiles: { "memory-limit/1": { memoryMb: 128 } }
 
 | Runtime | Profiles |
 |---|---|
-| The reference runtime, on celld | `access-log/1`, with `retentionDays` 365; `releases/1`; `durability/1` (a crash is celld killed outright and started again on its state); `node-loss/1`, with `lossSeconds` 0 (celld answers a write once its bucket has it); `sealed-secrets/1` (secrets sealed by the CLI to the host's sealing key, opened on the node only by the signer, for the egress proxy's call or one token request: `docs/architecture.md` § Sealed values). Not `memory-limit/1`: celld has no memory limit per app, only for its whole process. `CELLD_V8_HEAP_LIMIT_MB` is one value for every isolate, and set to 256 under the reference runtime in development it stopped no app holding more. So not `streams-bounded/1` either, which needs `memory-limit/1`, though its writer is built for it. Not `offnode-encrypted/1`: celld puts plain SQLite pages and logs in the bucket. Through an encrypting S3 proxy (`rclone serve s3` over `crypt`) it deployed, ran and restored, but the proxy checks a conditional write and then makes a plain one, so two writers both won a new lease 13 times in 20; encryption for celld has to keep its conditional writes. Not `typst/1`: a renderer in celld's process cost it about 300 MiB more, 420 at its peak, with a CPU limit only through `LOADER`, which takes the module as bytes (`outposts/proto/typst`); the Rust runtime is where it goes |
+| The reference runtime, on celld | `access-log/1`, with `retentionDays` 365; `journal/1`, with `retentionDays` 30; `releases/1`; `durability/1` (a crash is celld killed outright and started again on its state); `node-loss/1`, with `lossSeconds` 0 (celld answers a write once its bucket has it); `sealed-secrets/1` (secrets sealed by the CLI to the host's sealing key, opened on the node only by the signer, for the egress proxy's call or one token request: `docs/architecture.md` § Sealed values). Not `memory-limit/1`: celld has no memory limit per app, only for its whole process. `CELLD_V8_HEAP_LIMIT_MB` is one value for every isolate, and set to 256 under the reference runtime in development it stopped no app holding more. So not `streams-bounded/1` either, which needs `memory-limit/1`, though its writer is built for it. Not `offnode-encrypted/1`: celld puts plain SQLite pages and logs in the bucket. Through an encrypting S3 proxy (`rclone serve s3` over `crypt`) it deployed, ran and restored, but the proxy checks a conditional write and then makes a plain one, so two writers both won a new lease 13 times in 20; encryption for celld has to keep its conditional writes. Not `typst/1`: a renderer in celld's process cost it about 300 MiB more, 420 at its peak, with a CPU limit only through `LOADER`, which takes the module as bytes (`outposts/proto/typst`); the Rust runtime is where it goes |
 
 ## memory-limit/1
 
@@ -156,6 +156,147 @@ write it can make fail.
 
 The cases sign people in the way the adapter does (the reference runtime in development: dev
 sign-in), so that sign-in has to be one the runtime logs.
+
+## journal/1
+
+Every change to the host's records, kept with its content and who made
+it, for a fixed time: a promise to the people whose work is on the host.
+Each applied intent (app contract § Intents) is an entry in one log, which
+a reader can follow and verify, and take a copy of before it is gone. The
+host still publishes current state; the journal is a window of recent
+history.
+
+An entry is a Legible Record of type `org.legiblerecords.intent` v1
+([Legible Records § Intents](https://github.com/legiblerecords/spec/blob/main/spec/intents.md)),
+so its fields, its signature and its chain are the spec's. A record's
+contents can't yet be redacted from the journal; a later version adds
+that.
+
+### Parameters
+
+| Parameter | Meaning |
+|---|---|
+| `retentionDays` | How long an entry is kept at least, in days, after it was written. A whole number from 1 |
+
+### Entries
+
+Every intent the runtime applies is one entry: an app's `apply`, its
+`emit` and its `remove` (the reserved intents), and the host's own record
+writes (app contract § The host's own records). The entry is written with
+the intent's records, in the same write, or neither is: an intent the
+runtime can't sign an entry for isn't applied. So once an intent is
+answered, its entry is in the journal; an intent refused leaves none, and
+so does a `remove` that finds no record, which changes nothing.
+
+The host is the entries' one producer, whichever app's intent it is:
+
+| Field | Holds |
+|---|---|
+| `produced_by` | `{ "app": "host", "output": "<app id>" }`; `output` is `"host"` for the host's own intents |
+| `source` | `{ "system": "legible-app", "refs": ["<host id>"], "as_of": "<when it was applied>" }`, as a record's |
+| `id` | `<intent id>-<app id>`: the id `apply` answered with, a hyphen, and the app's id; an app id that isn't lowercase letters and digits in words joined by single hyphens stands as the first 16 hex characters of its SHA-256. The host's own intents end `-host` |
+| `name`, `label` | The intent's name (`emit` and `remove` for those) and, for one the manifest declares, its label. The host's own intents' names are the runtime's |
+| `actor` | `person`, the person whose actor token applied it, as a stamped `personMatch` field has them (app contract § Records); and `role`, their tier |
+| `at` | When it was applied |
+| `group` | The `group` `apply` was given, if any |
+| `ops` | One for each of the intent's ops, in order: `put` or `remove`, its `record` `{ type, key }` and, on a put, `sha256`, the record's content hash; and `previous`, the content hash of the record it replaced or removed, absent when a put created it |
+| `log` | `seq`, one more than the entry before it, across the whole host; `prev`, that entry's content hash taken with every op's `body` left out (Legible Records § The log), absent from the first entry; and `generation` |
+| `sig` | The host's signature, by a key in its key set at `/.well-known/legible-records/keys.json`, under the `intent` context: `ml-dsa-65` over `legible-records/v1 intent\n` and the entry's canonical line without `sig` and without any op's `body` (Legible Records § Signing). `publisher` is the host's hostname |
+
+Each put's **body** is the record as kept: its canonical line and `\n`,
+whose content hash is the op's `sha256`. The entry is signed and chained
+without it, and served with it (§ Reading the journal).
+
+`generation` stays the same across a restart and a crash. It may change
+only when the host is rebuilt from an off-node copy ([`node-loss/1`](#node-loss1)),
+as Legible Records § The log says a producer's does when it restores its
+log; the numbering then goes on from the entry restored.
+
+### Retention
+
+An entry is readable for at least `retentionDays` after it was written,
+and the bodies of its puts with it. A runtime may delete it after that,
+oldest first, never one in the middle. Its number is never given again:
+`seq` keeps counting when every entry has gone, so a reader that comes
+back too late sees by number exactly what it missed. Nobody's reading, or
+not reading, keeps an entry longer or deletes it sooner.
+
+### Reading the journal
+
+`GET /api/journal` on the host's own hostname. It answers
+`{ "entries": [...], "bodies": {...}, "oldest": <seq or null>, "newest": <seq>, "generation": "<generation>" }`:
+
+| Member | Holds |
+|---|---|
+| `entries` | The entries after `after`, oldest first, at most `limit`. Each put has a `body`, an attachment: `{ "sha256": "<SHA-256 of the body's bytes>", "name": "<key>.json", "media_type": "application/json" }` |
+| `bodies` | Each body on the page, by the SHA-256 of its bytes, as text |
+| `oldest` | The smallest `seq` held, or `null` when none is |
+| `newest` | The last `seq` written, held or not; `0` when none ever was |
+| `generation` | The log's generation now |
+
+| Query | Meaning |
+|---|---|
+| `after` | Entries after this `seq`. A whole number from 0; absent, 0. Anything else is refused with `400` |
+| `limit` | At most this many entries, 1 to 1,000; absent, 100. Anything else is refused with `400`. A runtime may end a page sooner, for the size of its bodies, but a page holds at least one entry when any is held after `after` |
+| `wait` | Seconds to hold the request, 0 to 60; absent, 0. Anything else is refused with `400`. When no entry is held after `after`, the request is answered as soon as one is written, or when the wait ends |
+
+A page after `newest` is empty. A reader follows the log by passing the
+last `seq` it read as `after`.
+
+**Who reads it:** a signer, or a reader credential a signer makes. A
+person below a signer, or nobody, gets `401`.
+
+| Request | Answer |
+|---|---|
+| `POST /api/journal/readers`, JSON `{ name }` | For a signer: `201` and `{ name, token }`, the token `journal.<secret>`. `name` is lowercase letters, digits and hyphens, starting with a letter, at most 40 characters; anything else `400`, and a name in use `409`. The token is shown this once |
+| `GET /api/journal/readers` | For a signer: the readers, `[{ name, … }]`, never their tokens |
+| `DELETE /api/journal/readers/<name>` | For a signer: `200`, and the reader's token stops working; `404` for no such reader |
+
+A reader sends its token as `Authorization: Bearer <token>`; the token is
+`journal.` and a secret of the runtime's own. It reads `GET /api/journal`
+and nothing else: any other request under `/api/` on the host's hostname
+that carries it is answered as it would be with no credential, `401` where
+a signer is needed. A read of the journal that carries it with an
+`Origin`, a `Cookie` or a `Sec-Fetch-Site` header is refused with `403`: a
+reader is a program, never a page.
+
+On a runtime that also claims [`access-log/1`](#access-log1), each read of
+the journal is an access-log entry: an `export`, with the path
+`/api/journal`, naming the signer (nobody, for a reader credential).
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| An app's `apply`, `emit` and `remove` are each one entry, in the order applied, numbered one apart: produced by `host` for the app's id, its `id` the intent's and the app's, its `name`, the person and their tier as `actor`, and an op for each op with the record's type, key, content hash and `previous` | [journal-entries](../conformance/cases/journal-entries.json) |
+| Each put's body is the record as kept: its bytes' SHA-256 is its attachment's, and its content hash the op's | [journal-entries](../conformance/cases/journal-entries.json) |
+| A record the host writes itself is an entry too, its `output` `host` | [journal-host-writes](../conformance/cases/journal-host-writes.json) |
+| An intent refused writes no entry, nor does a `remove` that finds no record | [journal-refused](../conformance/cases/journal-refused.json) |
+| Entries are chained: each `prev` is the entry before's content hash with bodies left out, and `seq` goes up by one | [journal-chain](../conformance/cases/journal-chain.json) |
+| Every entry is signed by a key in the host's key set, under the `intent` context, over its signed line | [journal-chain](../conformance/cases/journal-chain.json) |
+| The read is as above: pages by `after` and `limit`, at least one entry while any is left, an empty page after `newest`, and `400` for an `after`, a `limit` or a `wait` it can't read | [journal-paging](../conformance/cases/journal-paging.json) |
+| A read with `wait` is answered once an entry is written after `after`, and otherwise when the wait ends | [journal-wait](../conformance/cases/journal-wait.json) |
+| Only a signer, or a reader credential a signer made, reads the journal | [journal-signers-only](../conformance/cases/journal-signers-only.json), [journal-readers](../conformance/cases/journal-readers.json) |
+| A reader credential reads the journal and nothing else, never with `Origin`, `Cookie` or `Sec-Fetch-Site`, and not once it is removed | [journal-readers](../conformance/cases/journal-readers.json) |
+| A crash or a restart keeps the journal, its numbering and its generation | [journal-restart](../conformance/cases/journal-restart.json) |
+| With `access-log/1`, a read of the journal is an `export` entry | [journal-access-log](../conformance/cases/journal-access-log.json) |
+| An intent whose entry the runtime can't sign or keep is not applied: none of its records changes | *not yet a case* |
+| An entry and its bodies are readable for at least `retentionDays`, and `seq` never starts again | *not yet a case* |
+
+Every read of the journal in a case is checked whole by the runner
+(conformance/README.md, `journal`): each entry's signature against the
+host's key set, its chain to the one before it on the page and to every
+entry the case read before, its numbering, and each body against its
+attachment and its op. The cases make their writes through the probe app
+and read as `sam`, a signer.
+
+Retention has no case, because a case can't wait `retentionDays`, and an
+intent that can't be signed none, because a case can't make the signer
+fail. Each needs something from the adapter that no adapter has yet: a
+clock it can move, a signer it can stop. `journal-host-writes` needs
+[`releases/1`](#releases1) as well, whose approval is the host's own write,
+`journal-restart` [`durability/1`](#durability1), whose `crash()` it uses,
+and `journal-access-log` [`access-log/1`](#access-log1).
 
 ## streams-bounded/1
 

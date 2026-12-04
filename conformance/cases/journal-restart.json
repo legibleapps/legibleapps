@@ -1,0 +1,13 @@
+{
+  "id": "journal-restart",
+  "title": "A crash keeps the journal: its entries, its numbering and its generation",
+  "requires": ["journal/1", "durability/1"],
+  "steps": [
+    {"as": "sam", "path": "/api/journal?limit=1", "says": "where the journal stands", "saveJson": {"n": "newest"}, "expect": {"status": 200, "journal": true}},
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/put?key=jx-one&note=before", "headers": {"origin": "{app}"}, "says": "a write before the crash", "expect": {"status": 200, "json": {"key": "jx-one"}}},
+    {"as": "sam", "path": "/api/journal?after={var:n}", "says": "its entry", "saveJson": {"g": "generation"}, "expect": {"status": 200, "journal": {"after": "{var:n}", "entries": [{"name": "emit"}]}}},
+    {"action": "crash", "says": "the runtime crashes and starts again"},
+    {"app": "probe", "as": "alice", "method": "POST", "path": "/records/put?key=jx-one&note=after", "headers": {"origin": "{app}"}, "says": "a write after it", "expect": {"status": 200, "json": {"key": "jx-one"}}},
+    {"as": "sam", "path": "/api/journal?after={var:n}", "says": "both entries, numbered on, chained, in the same generation", "expect": {"status": 200, "json": {"generation": "{var:g}"}, "journal": {"after": "{var:n}", "entries": [{"name": "emit", "log": {"generation": "{var:g}"}}, {"name": "emit", "log": {"generation": "{var:g}"}}]}}}
+  ]
+}
