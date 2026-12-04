@@ -1,0 +1,137 @@
+{
+  "id": "records-apply-conflict",
+  "title": "Two people writing a record guarded on the same content hash: the second is refused, not silently lost",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/put?key=ac-one&note=start",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "a record both start from",
+      "expect": {
+        "status": 200,
+        "json": {
+          "key": "ac-one"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=ac-one",
+      "says": "alice reads it",
+      "saveJson": {
+        "read": "sha256"
+      },
+      "expect": {
+        "status": 200,
+        "json": {
+          "note": "start"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "path": "/records/get?type=example.probe.note&key=ac-one",
+      "says": "sam reads the same",
+      "expect": {
+        "status": 200,
+        "json": {
+          "sha256": "{var:read}"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ac-one\",\"fields\":{\"note\":\"sam's\"},\"expect\":{\"sha256\":\"{var:read}\"}}]}",
+      "says": "sam saves first",
+      "expect": {
+        "status": 200,
+        "json": {
+          "keys": [
+            "ac-one"
+          ]
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ac-one\",\"fields\":{\"note\":\"alice's\"},\"expect\":{\"sha256\":\"{var:read}\"}}]}",
+      "says": "alice saves from what she read: refused",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: op 0: conflict: example.probe.note:ac-one has changed"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=ac-one",
+      "says": "sam's save stands",
+      "expect": {
+        "status": 200,
+        "json": {
+          "note": "sam's"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ac-one\",\"fields\":{\"note\":\"alice's\"},\"expect\":{\"absent\":true}}]}",
+      "says": "a guard that the key has no record fails when it has one",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: op 0: conflict: example.probe.note:ac-one has changed"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"remove\",\"type\":\"example.probe.note\",\"key\":\"ac-one\",\"expect\":{\"sha256\":\"{var:read}\"}}]}",
+      "says": "a remove is guarded the same way",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: op 0: conflict: example.probe.note:ac-one has changed"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/get?type=example.probe.note&key=ac-one",
+      "says": "still sam's",
+      "expect": {
+        "status": 200,
+        "json": {
+          "note": "sam's"
+        }
+      }
+    }
+  ]
+}

@@ -291,10 +291,17 @@ of it (`<field> is set by the host`):
 - **`remove(actorToken, type, key)`** deletes the record of that type (any
   version) and key, with the same token, grant and tier emitting it needs.
   Returns whether there was one.
-- **`get(type, key)`** returns `{ record, key, seq }` for the record of that
-  type and key, at the version `records.read` names, or `null`. `type` must
-  be under `records.read`.
-- **`list(type, { after, limit, actorSub })`** returns `{ record, key, seq }`
+- **`apply(actorToken, intent, ops, { id, group })`** writes several records, and
+  removes records, all or none, as one intent the manifest declares
+  (§ Intents, below).
+- **`get(type, key)`** returns `{ record, key, seq, sha256 }` for the record
+  of that type and key, at the version `records.read` names, or `null`.
+  `type` must be under `records.read`. `sha256` is the record's **content
+  hash**: the SHA-256, in lowercase hex, of its content line
+  ([Legible Records § Content lines](https://github.com/legiblerecords/spec/blob/main/spec/records.md#content-lines):
+  its canonical line without `produced_by`, `source` and the final
+  newline). An `apply` guards a write on it.
+- **`list(type, { after, limit, actorSub })`** returns `{ record, key, seq, sha256 }`
   items of a type under `records.read`, at the version it names, in the
   order they were last written: those after `seq` `after`, at most `limit`
   (500 by default, 1,000 at most), and only those last written by the
@@ -319,7 +326,11 @@ the app makes up, never an email address.
 (none, then one that doesn't open, has expired or is another app's), then
 the type, then the tier, then the key, then the fields (an object, JSON, its
 size, then the runtime's fields), then the schema. `remove` checks the
-token, the type, the tier, then the key.
+token, the type, the tier, then the key. An `emit` of a type that stamps an
+`author` is refused `conflict` if the record it replaces comes, goes or
+changes its author while it is being kept (another write to the same key at
+the same moment), rather than misstate who first wrote it; trying again
+succeeds.
 
 Refusals are thrown with these messages, which callers may match on:
 
@@ -337,6 +348,111 @@ Refusals are thrown with these messages, which callers may match on:
 | A field the runtime writes | `<field> is set by the host` |
 | A record that fails its schema | `invalid record: <JSON pointer>` |
 | `list` options that aren't as above | `list: ` |
+| An `emit` racing another write to the same key, of a type that stamps an `author` | `conflict: <type>:<key> has changed` |
+
+`apply`'s refusals are in § Intents.
+
+### Intents
+
+An **intent** is one action of a person's in an app, which writes records
+and removes them together: saving a roster, publishing a policy. The
+manifest declares each (§ The manifest, `intents`): its name, the record
+types it writes and with which operations, and the lowest tier that may
+cause it.
+
+```ts
+type Op =
+  | { op: "put"; type: string; key?: string; fields: object; expect?: Expect }
+  | { op: "remove"; type: string; key: string; expect?: Expect };
+type Expect = { absent: true } | { sha256: string };
+
+apply(actorToken, intent: string, ops: Op[], { id, group }?: { id?: string; group?: string })
+  → { id, seq, records: ({ record, key, seq, sha256 } | null)[], replayed: boolean }
+```
+
+- **A put** gives a type's own fields, as `emit` does, and the runtime
+  writes the rest, as for `emit`. `key` is optional, as `emit`'s is: without
+  it, the put gets a new random key. A put **creates** when no record of
+  that type has the key when the intent is applied, and **updates** when one
+  does. **A remove** deletes the record of that type and key.
+- **`records`** has one item per op, in order: for a put, the record kept,
+  with its key, `seq` and content hash, as `get` gives them; for a remove,
+  `null`. **`seq`** is the intent's own number, which grows with every
+  intent the runtime applies.
+- **Guards.** An op's `expect` is the state the app read: `{ absent: true }`,
+  that the key has no record; `{ sha256 }`, that the record's content hash
+  is the one `get` or `list` gave. A guard that doesn't hold refuses the
+  intent `conflict`, so two people saving the same record from the same
+  starting point don't overwrite each other unseen: the second is refused.
+  `null`, or no `expect`, is no guard.
+- **All or none.** Nothing is applied unless every op is; a refusal changes
+  nothing. Ops on one key apply in order, each seeing what the one before
+  left.
+- **At most 100 ops,** and at most 1 MiB (1,048,576 bytes) of records, each
+  counted as its canonical line and a newline. A larger action is several
+  intents, and isn't applied as one.
+- **`id`** is the app's name for this action: lowercase letters and digits,
+  at most 64 characters (the runtime makes one, a lowercase ULID, when there
+  is none). An intent sent again with an `id` the runtime has applied, the
+  same intent name and the same ops (compared on what the runtime reads of
+  them: `op`, `type`, `key`, `fields` and `expect`) isn't applied again: the
+  first answer comes back, with `replayed: true` (a put's record as it was
+  then kept, its `seq` `null` if it has changed since), so an app can resend
+  after a timeout. With another name or other ops it is refused. Who resends
+  doesn't matter: a replay is answered the same whoever sends it, and the
+  journal keeps the first sender as the one who acted. Ids are per app: two
+  apps may use the same `id` for different intents. A runtime may journal
+  each applied intent; it remembers an `id` for at least as long as it keeps
+  the intent's entry, and an intent resent after that may be applied again.
+- **`group`** is shared by the intents that make up one larger action, such
+  as an import too large for one intent: a string of at most 64 characters,
+  the same in each of them. The runtime keeps it with each intent (in its
+  journal entry) and checks nothing else about it.
+- **`emit` and `remove` are reserved intent names,** every app's without
+  declaring them: `apply(token, "emit", [{ op: "put", type, key, fields }])`
+  is an `emit` of each type at its own tier in `records.emit`, creating or
+  updating; `apply(token, "remove", [{ op: "remove", type, key }])` a
+  `remove`. `emit` declares `create` and `update` of each type the app may
+  emit, and `remove` declares `remove` of each: a remove under `emit`, or a
+  put under `remove`, is an operation the intent doesn't declare. `emit` and `remove` themselves answer and refuse as above,
+  without an op's number.
+
+`apply` checks in this order and refuses at the first that fails, naming an
+op by its index from 0 (`op 2: …`):
+
+1. the token, as `emit`'s;
+2. the intent is declared (or is `emit` or `remove`);
+3. the person's tier is at least the intent's;
+4. the number of ops;
+5. op by op: it is a `put` or a `remove`; its type, and the person's tier
+   for it, as `emit`'s; its key; its `expect`; then, for a put, its fields
+   and the record against its type's schema, as `emit`'s;
+6. the size of the records;
+7. the `id`, then the `group`;
+8. then, when the intent is applied: an `id` already applied is answered
+   again or refused, as above; for every op, that the intent declares the
+   operation it does on its type; then, for every remove, that the key
+   has a record; then every guard, and that a stamped `author` hasn't
+   changed since the record was read (as for `emit`).
+
+| When | Message starts |
+|---|---|
+| An intent the manifest doesn't declare | `intent not declared: <name>` |
+| A person below the intent's tier | `<name> requires tier <tier>` |
+| No ops, more than 100, or not a list | `ops must be a list of 1 to 100 ops` |
+| An op that isn't a put or a remove | `op <i>: op must be put or remove` |
+| An op's type, tier, key, fields or record, as `emit` refuses it | `op <i>: ` and `emit`'s message |
+| An `expect` that isn't one of the two forms | `op <i>: expect must be { absent: true } or { sha256 }` |
+| More than 1 MiB of records | `intent too large: more than 1048576 bytes of records` |
+| An `id` that isn't lowercase letters and digits, at most 64 | `intent id must be lowercase letters and digits, at most 64 characters` |
+| A `group` that isn't a string of at most 64 characters | `group must be a string of at most 64 characters` |
+| An `id` already applied with another name or other ops | `intent <id> was applied with other ops` |
+| An operation the intent doesn't declare for the op's type | `op <i>: <type> <create, update or remove> not declared for <name>` |
+| A remove of a key with no record | `op <i>: <type>:<key> doesn't exist` |
+| A guard that doesn't hold, or an author that changed | `op <i>: conflict: <type>:<key> has changed` |
+
+A write that `apply` applies is in the host's access log as `emit`'s and
+`remove`'s are: a put that replaced a record, and a remove.
 
 ### A record's signature
 
@@ -888,6 +1004,7 @@ empty: `egress: []` declares the binding, with no credentials.
 | `limits.cpuMs` | no | CPU time per request, in milliseconds (time spent running the app's code, not waiting): a whole number from 1; 1,000 by default; more than 5,000 is taken as 5,000 |
 | `records.emit` | no | `[{ type, version, tier, schema? }]`: the types it may emit, each once, at one version, and the lowest tier that may cause each. `type` a type identifier; `schema` the path `schemas/<type>/v<version>.json` for a type that isn't `tech.monorail.*`, and absent for one that is (§ Records). Not `org.legibleapps.app-approval` or `org.legibleapps.publisher-trust`, at any version: a signer's approval of a release, and a signer's trust in a catalog's publisher, are the host's records (§ Records) |
 | `records.read` | no | `[{ type, version, schema? }]`: the types it may read, each at one version, with `schema` as in `records.emit` |
+| `intents` | no | `{ <name>: { label?, tier, writes } }`: the intents it may apply (§ Intents). A name is `^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$`, at most 64 characters, and not `emit` or `remove`. `writes` is `{ <type>: [operations] }`: each type under `records.emit` (any version), with one or more of `create`, `update` and `remove`. `tier`, `staff` or `signer`, at least the tier of every type it writes. `label` is for people (it may say `{n}` for a count), and nothing checks it |
 | `icon` | no | One of: a path to a file in the app's `files`, an `.svg` or a `.png`, at most 64 KiB, and it should be square (`build` warns when it isn't); or a single emoji (one RGI emoji, `/^\p{RGI_Emoji}$/v`), which the host draws. Which emoji count as RGI depends on the runtime's Unicode version, so runtimes may differ on the newest emoji; a disagreement only changes which picture is shown. Shown as an image only: on the host's pages that list apps and as the favicon on the app's hostname. A value that is neither, a file that is missing, of another type or too big, is ignored, and the app gets the host's generated tile |
 | `assets` | no | `{ dir, build?, fallback? }`: its static files (§ Static files) |
 | `egress` | no | `[{ credential }]`: at most 10 credential names, `^[a-z0-9][a-z0-9-]{0,39}$`, it may call out with (§ Calling out) |
@@ -907,6 +1024,11 @@ fixed; the rest of the message is the runtime's own. So are those of a
 deploy that declares `typst` or `nativeApps` with a profile the runtime
 doesn't claim (§ Rendering, § Native apps): `<profile> is not available
 here`.
+
+A deploy also refuses `intents` that aren't as the table says: a name
+reserved or malformed, a type that isn't under `records.emit`, an operation
+that isn't one of the three, or a tier below a type's. Its messages are the
+runtime's own.
 
 ## Static files
 
@@ -1039,6 +1161,12 @@ These hold whatever an app's code does.
 | A record that fails its type's schema is refused, naming the field | `records.js`: `emitRecord` | [records-schema](../conformance/cases/records-schema.json) |
 | A deploy refuses a record type with no schema, or one whose schema stamps a field the runtime can't fill | `manifest.js`: `validateManifest` | [records-deploy-refused](../conformance/cases/records-deploy-refused.json) |
 | `list` takes only whole-number `after` and `limit` and a string `actorSub`, and returns at most `limit` records | `capabilities.js`: `Records.list` | [records-list-options](../conformance/cases/records-list-options.json) |
+| An intent's ops are applied all or none: a refusal, naming the op that failed, changes nothing; a remove of a key with no record, a malformed guard, no ops, and a record that fails its schema are refused | `records.js`: `applyRecords`, `registry.js`: `#applyIntent` | [records-apply-whole](../conformance/cases/records-apply-whole.json) |
+| An app applies only the intents its manifest declares (and `emit` and `remove`), each writing only the types and operations it declares, refused before any guard is read | `records.js`: `applyRecords`, `registry.js`: `#applyIntent` | [records-apply-undeclared](../conformance/cases/records-apply-undeclared.json) |
+| An intent is applied only in a request other than `GET` or `HEAD`, for a person at its tier or above; under `emit`, each type keeps its own tier | `capabilities.js`: `Records.apply`, `records.js`: `applyRecords` | [records-apply-tier](../conformance/cases/records-apply-tier.json) |
+| An intent sent again with an `id` already applied, the same name and the same ops, is answered again with `replayed: true` and writes nothing; with another name or other ops it is refused | `registry.js`: `#applyIntent` | [records-apply-replay](../conformance/cases/records-apply-replay.json) |
+| A write guarded on a content hash, or on a key having no record, is refused `conflict` once the record has changed: of two people saving from the same read, the second is refused | `registry.js`: `#applyIntent` | [records-apply-conflict](../conformance/cases/records-apply-conflict.json) |
+| `get` and `list` give each record's content hash as `sha256`, and a guard on it holds until the record changes | `registry.js`: `getRecord`, `listRecords` | [records-hash](../conformance/cases/records-hash.json) |
 | An app emits only the types its manifest declares, and each only for a person at that type's tier or above | `records.js`: `emitRecord` | [emit-declared-types](../conformance/cases/emit-declared-types.json), [emit-tier](../conformance/cases/emit-tier.json) |
 | A record is signed only in a request other than `GET` or `HEAD`, and only as the person making it | `index.js`: the actor token is minted only then; `capabilities.js`: `Records.emit` | [sign-only-on-non-get](../conformance/cases/sign-only-on-non-get.json) |
 | An actor token signs only for the app it was given to | `capabilities.js`: the sealed token's `app` | [actor-token-bound-to-app](../conformance/cases/actor-token-bound-to-app.json) |
@@ -1142,6 +1270,15 @@ for version 1 is refused. The host's own records moved with them, to
 `org.legibleapps.app-approval` and `org.legibleapps.publisher-trust`.
 
 `icon` and `/favicon.ico` were added without a new version.
+
+So were intents (§ Intents): `apply`, the manifest's `intents`, and the
+content hash `get` and `list` give as `sha256`. They add a method, an
+optional manifest field and a member of an answer, and narrow nothing an
+app relied on: `emit` and `remove` answer as before, and an app that
+declares no intents is unchanged. `emit`'s one new refusal, `conflict`,
+keeps what § Records already said, that a stamped `author` keeps whoever
+created the record: two `emit`s racing on one key would otherwise each
+have stamped itself.
 
 Coming next, each in the change that builds it: the host's feed, and
 declared link destinations (`links`).

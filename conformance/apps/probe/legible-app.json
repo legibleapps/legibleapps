@@ -30,6 +30,28 @@
       }
     ]
   },
+  "intents": {
+    "probe.pair": {
+      "label": "Notes paired",
+      "tier": "staff",
+      "writes": {
+        "example.probe.note": [
+          "create",
+          "update",
+          "remove"
+        ]
+      }
+    },
+    "probe.decide": {
+      "label": "Decision made",
+      "tier": "signer",
+      "writes": {
+        "example.probe.decision": [
+          "create"
+        ]
+      }
+    }
+  },
   "schedule": {
     "every": "1d"
   }

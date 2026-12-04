@@ -1,0 +1,95 @@
+{
+  "id": "records-apply-tier",
+  "title": "An intent is applied only for a person at its tier or above, in a request other than GET or HEAD",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/records/apply?body=%7B%22intent%22%3A%22probe.pair%22%2C%22ops%22%3A%5B%7B%22op%22%3A%22put%22%2C%22type%22%3A%22example.probe.note%22%2C%22fields%22%3A%7B%22note%22%3A%22x%22%7D%7D%5D%7D",
+      "says": "not in a GET: no actor token",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: no actor token"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.decide\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.decision\",\"fields\":{\"decision\":\"x\"}}]}",
+      "says": "staff can't apply a signer's intent",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: probe.decide requires tier signer"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.decide\",\"ops\":[]}",
+      "says": "the tier is checked before the ops",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: probe.decide requires tier signer"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"emit\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.decision\",\"fields\":{\"decision\":\"x\"}}]}",
+      "says": "the reserved emit keeps each type's own tier",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "refused: op 0: example.probe.decision requires tier signer"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.decide\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.decision\",\"fields\":{\"decision\":\"x\"}}]}",
+      "says": "a signer can",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replayed": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"fields\":{\"note\":\"x\"}}]}",
+      "says": "staff can apply a staff intent",
+      "expect": {
+        "status": 200,
+        "json": {
+          "replayed": false
+        }
+      }
+    }
+  ]
+}
