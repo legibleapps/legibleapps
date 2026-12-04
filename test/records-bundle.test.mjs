@@ -1,7 +1,7 @@
 // legible-app records --bundle / --dir: records packed as a Legible Records bundle.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -81,6 +81,17 @@ test("the CLI writes --bundle and --dir from a host's records", async () => {
     );
     const out = JSON.parse(await run());
     assert.equal(out.length, 2, "JSON output is unchanged without --bundle or --dir");
+    // Without --schemas, a bundle would be packed with nothing checked: refused, writing nothing.
+    const bare = (...a) => new Promise((resolve) => {
+      import("node:child_process").then(({ execFile }) => execFile(process.execPath, [cli, "records", "--url", url, "--token", "t", ...a],
+        (e, stdout, stderr) => resolve({ code: e ? e.code : 0, stderr })));
+    });
+    for (const a of [["--bundle", join(dir, "bare.zip")], ["--dir", join(dir, "bare")]]) {
+      const r = await bare(...a);
+      assert.equal(r.code, 1, a[0]);
+      assert.match(r.stderr, /^--schemas DIR is required with --bundle or --dir$/m);
+      assert.ok(!existsSync(a[1]), `${a[0]} wrote nothing`);
+    }
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });

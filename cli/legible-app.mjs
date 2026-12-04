@@ -7,13 +7,15 @@
 //   legible-app build  <appDir>
 //   legible-app deploy <appDir>        --url URL --token TOKEN
 //   legible-app dev    <appDir>...     [--fixture NAME] [--records FILE]   (a local host; see cli/dev.mjs;
-//                --records loads a Legible Records bundle into the apps that emit its types)
+//                --records loads a Legible Records bundle into the apps that emit its types, skipping
+//                records of any other type and saying how many)
 //   legible-app check  <appDir> [--fixture NAME] [--json FILE]   (drives the app as a black box on a throwaway
 //                host and reports leaks, missing tier checks, injection and 5xx; see cli/check.mjs.
 //                Exit 0: no high finding; 1: one or more; 2: it couldn't run. Ports as legible-app dev)
 //   legible-app records [--type T]...  --url URL --token TOKEN [--out file | --bundle FILE.zip | --dir DIR] [--schemas DIR]...
 //                (--bundle packs the records as a Legible Records bundle, --dir writes that bundle unpacked into a new
-//                or empty directory; each checks the records against every DIR/<type>/v<n>.json under --schemas)
+//                or empty directory; each checks the records against every DIR/<type>/v<n>.json under --schemas,
+//                which either needs)
 //   legible-app verify <recordsFile>   --url URL   (against the host's key set: every key it has used)
 //   legible-app keys rotate --url URL        (a new record key; the old one is retired, its records still verify)
 //   legible-app keys revoke <keyId> --url URL (after a compromise: what that key signed stops verifying)
@@ -138,6 +140,9 @@ export async function run(argv, commands = {}) {
     return;
   }
   if (cmd === "records") {
+    // A bundle is checked against the types' schemas, its kind:key references
+    // included: without them nothing would be checked, so they are required.
+    if ((o.bundle || o.dir) && !(o.schemas ?? []).length) throw new Error("--schemas DIR is required with --bundle or --dir");
     const params = new URLSearchParams();
     for (const t of o.type ?? []) params.append("type", t);
     const all = [];

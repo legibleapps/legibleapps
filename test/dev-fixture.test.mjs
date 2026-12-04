@@ -71,7 +71,7 @@ test("sign-in link carries the person and lands on the app", () => {
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packRecords, readSchemas } from "../cli/lib/records-bundle.js";
-import { recordsFromBundle } from "../cli/dev.mjs";
+import { recordsFromBundle, skippedLine } from "../cli/dev.mjs";
 
 const SCHEMAS = readSchemas([join(dirname(fileURLToPath(import.meta.url)), "fixtures/policy-schemas")]);
 const POLICY = { $type: "tech.monorail.policy.document", version: 1, id: "access-control", title: "Access control", body: "Everyone signs in with SSO.", effective_date: "2026-01-01", revision: 1, status: "active" };
@@ -85,8 +85,10 @@ const APPS = [
 
 test("a bundle's records go to the app that emits each type, as the right person", () => {
   const { zip } = packRecords([POLICY, STATEMENT, ACK], SCHEMAS);
-  const loads = recordsFromBundle(zip, APPS, PEOPLE);
+  const { loads, skipped } = recordsFromBundle(zip, APPS, PEOPLE);
   assert.equal(loads.length, 3);
+  assert.equal(skipped.size, 0);
+  assert.equal(skippedLine(skipped), null);
   const by = Object.fromEntries(loads.map((l) => [l.type, l]));
   assert.equal(by["tech.monorail.policy.document"].app, "controls");
   assert.equal(by["tech.monorail.controls.statement"].app, "controls");
@@ -100,10 +102,15 @@ test("a bundle's records go to the app that emits each type, as the right person
 
 test("with no people, records are loaded as a dev signer", () => {
   const { zip } = packRecords([POLICY], SCHEMAS);
-  assert.equal(recordsFromBundle(zip, APPS, [])[0].as.sub, "dev-signer");
+  assert.equal(recordsFromBundle(zip, APPS, []).loads[0].as.sub, "dev-signer");
 });
 
-test("a type no app emits is named", () => {
-  const { zip } = packRecords([POLICY], SCHEMAS);
-  assert.throws(() => recordsFromBundle(zip, [APPS[1]], PEOPLE), /no app here emits tech\.monorail\.policy\.document/);
+test("records of a type no app emits are skipped, and reported by type", () => {
+  const { zip } = packRecords([POLICY, STATEMENT, ACK], SCHEMAS);
+  const { loads, skipped } = recordsFromBundle(zip, [APPS[1]], PEOPLE);
+  assert.deepEqual(loads.map((l) => [l.app, l.type]), [["policies", "tech.monorail.policy.acknowledgment"]]);
+  assert.deepEqual(Object.fromEntries(skipped), { "tech.monorail.policy.document": 1, "tech.monorail.controls.statement": 1 });
+  assert.equal(skippedLine(skipped), "skipped 2 records of types no app here emits: tech.monorail.controls.statement, tech.monorail.policy.document");
+  assert.equal(skippedLine(recordsFromBundle(packRecords([POLICY], SCHEMAS).zip, [APPS[1]], PEOPLE).skipped),
+    "skipped 1 record of types no app here emits: tech.monorail.policy.document");
 });

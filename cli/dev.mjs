@@ -87,6 +87,8 @@ const DEV_SIGNER = { sub: "dev-signer", name: "Dev signer", email: "dev-signer@e
 // whose email is in its actor, author or person_match, else the first signer,
 // else a dev signer. Records are read from records/**/*.json, and the lines of
 // any .ndjson record set. The host strips the fields it writes (restore).
+// A record of a type no app here emits is skipped: { loads, skipped }, where
+// skipped counts them by type.
 export function recordsFromBundle(zipBytes, apps, people) {
   const found = [];
   const b = Bundle.open(zipBytes);
@@ -113,11 +115,20 @@ export function recordsFromBundle(zipBytes, apps, people) {
     }
     return fallback;
   };
-  return found.map((r) => {
+  const loads = [];
+  const skipped = new Map();
+  for (const r of found) {
     const app = apps.find((a) => (a.manifest?.records?.emit ?? []).some((e) => e.type === r.$type));
-    if (!app) throw new Error(`no app here emits ${r.$type}`);
-    return { app: app.id, as: personOf(r), type: r.$type, key: r.id, fields: r, restore: true };
-  });
+    if (!app) skipped.set(r.$type, (skipped.get(r.$type) ?? 0) + 1);
+    else loads.push({ app: app.id, as: personOf(r), type: r.$type, key: r.id, fields: r, restore: true });
+  }
+  return { loads, skipped };
+}
+
+// The line `dev --records` prints for what it skipped, or null.
+export function skippedLine(skipped) {
+  const n = [...skipped.values()].reduce((a, b) => a + b, 0);
+  return n ? `skipped ${n} record${n === 1 ? "" : "s"} of types no app here emits: ${[...skipped.keys()].sort().join(", ")}` : null;
 }
 
 function stampOf(paths, skip = []) {
@@ -165,6 +176,16 @@ export async function dev(appDirs, { fixture, records } = {}) {
   writeFileSync(logFile, "");
   const log = (source, line) => appendFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), source, line }) + "\n");
   const say = (line) => { console.log(line); log("dev", line); };
+
+  // A bundle's records, sorted out before anything starts: which app loads
+  // each, and what no app here emits (skipped, and said so).
+  let bundle = null;
+  if (bundleBytes) {
+    const manifests = apps.map((a) => JSON.parse(readFileSync(join(a.dir, "legible-app.json"), "utf8")));
+    bundle = recordsFromBundle(bundleBytes, manifests.map((m) => ({ id: m.id, manifest: m })), apps.flatMap((a) => a.fixture?.people ?? []));
+    const line = skippedLine(bundle.skipped);
+    if (line) say(line);
+  }
 
   // The platform runs from its build (scripts/build-platform.mjs) and reads
   // its variables from .dev.vars beside it.
@@ -292,11 +313,9 @@ export async function dev(appDirs, { fixture, records } = {}) {
       if (a.fixture) say(`loaded fixture "${fixture}": ${a.fixture.people.length} people, ${a.fixture.records.length} records`);
     }
 
-    if (bundleBytes) {
-      const people = apps.flatMap((a) => a.fixture?.people ?? []);
-      const loads = recordsFromBundle(bundleBytes, apps.map((a) => ({ id: a.id, manifest: JSON.parse(readFileSync(join(a.dir, "legible-app.json"), "utf8")) })), people);
-      for (const l of loads) await api("/api/dev/records", l);
-      say(`loaded ${loads.length} records from ${records}`);
+    if (bundle) {
+      for (const l of bundle.loads) await api("/api/dev/records", l);
+      say(`loaded ${bundle.loads.length} records from ${records}`);
     }
 
     say("");
