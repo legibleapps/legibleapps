@@ -1,0 +1,152 @@
+{
+  "$id": "https://monorail.tech/schemas/tech.monorail.policy.acknowledgment/v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "anyOf": [
+        {
+          "required": [
+            "person"
+          ]
+        },
+        {
+          "required": [
+            "person_match"
+          ]
+        }
+      ],
+      "x-rule": "any_of(person, person_match)"
+    }
+  ],
+  "description": "A person's acknowledgment of one revision of a policy. A reader shows one whose match finds no one or several people as unresolved.",
+  "examples": [
+    {
+      "$type": "tech.monorail.policy.acknowledgment",
+      "at": "2026-11-21T14:03:12Z",
+      "id": "access-control-3-ana-lima",
+      "method": "passkey",
+      "person_match": {
+        "emails": [
+          "ana@acme.example"
+        ]
+      },
+      "policy": {
+        "key": "access-control",
+        "publisher": "acme.example",
+        "revision": 3,
+        "sha256": "72fe47cebf17538e380bdddbdb7298ef71607b319ce53ff51c3386d2c346cfa5",
+        "type": "tech.monorail.policy.document"
+      },
+      "version": 1
+    }
+  ],
+  "properties": {
+    "$type": {
+      "const": "tech.monorail.policy.acknowledgment"
+    },
+    "at": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime",
+      "description": "When the acknowledgment was recorded. Stamped - the recording system's own clock.",
+      "x-stamp": "at"
+    },
+    "id": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug"
+    },
+    "method": {
+      "description": "How the person signed in to acknowledge.",
+      "examples": [
+        "passkey",
+        "sso",
+        "email-link",
+        "attested"
+      ],
+      "type": "string"
+    },
+    "person": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/refString",
+      "description": "When the person travels in the same bundle.",
+      "ref": "person",
+      "x-data": [
+        "user.unique_id"
+      ]
+    },
+    "person_match": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/personMatch",
+      "description": "Who acknowledged, for a reader to match. Stamped - the system recording the acknowledgment fills it from its own sign-in, never from what the person or an app sent (records.md § Stamped fields).",
+      "x-data": [
+        "user.name",
+        "user.contact.email.work",
+        "user.unique_id"
+      ],
+      "x-stamp": "actor"
+    },
+    "policy": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/externalRef",
+      "description": "The policy, a tech.monorail.policy.document, with revision and sha256 (its content hash) pinning the exact text acknowledged.",
+      "required": [
+        "type",
+        "key",
+        "revision",
+        "sha256"
+      ]
+    },
+    "produced_by": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/produced_by"
+    },
+    "signature": {
+      "description": "The acknowledging system's own signature over this record, beside any bundle signature. ML-DSA-65 (or Ed25519, for what was signed before) over \"tech.monorail.policy.acknowledgment v1\" and a newline, then the record's content line without the signature field - its canonical line without produced_by, source and the final newline (records.md § Content lines) - by the key named here in that publisher's key set. Republishing the record with new provenance keeps it valid. A key retired before the acknowledgment's at doesn't count. A signature is evidence only when its publisher is one the reader already trusts to attest acknowledgments, normally the policy's publisher or the bundle's signer; any other is shown as unverified, as is one that fails to verify or has an alg other than ml-dsa-65 and ed25519, or one that isn't its key's (Legible Records records.md § Algorithms). A failed signature never makes a bundle bad_bundle.",
+      "properties": {
+        "alg": {
+          "description": "The signature algorithm. Writers sign with ml-dsa-65.",
+          "examples": [
+            "ml-dsa-65",
+            "ed25519"
+          ],
+          "type": "string"
+        },
+        "key": {
+          "description": "The key's id in that key set.",
+          "type": "string"
+        },
+        "publisher": {
+          "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain",
+          "description": "Whose key set holds the key."
+        },
+        "value": {
+          "description": "The signature, in canonical base64url without padding, of its alg's length (3,309 bytes for ml-dsa-65, 64 for ed25519). Not a pattern, so that v1 stays compatible; a value that isn't one doesn't verify.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "alg",
+        "key",
+        "publisher",
+        "value"
+      ],
+      "type": "object"
+    },
+    "source": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/source"
+    },
+    "source_fields": {
+      "description": "The source's own fields that no field here covers, under the source's names. Readers keep it and don't interpret it. Never a personal value that a field here would label.",
+      "type": "object"
+    },
+    "statement": {
+      "description": "The words they agreed to, when not just \"I have read and agree\".",
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "$type",
+    "version",
+    "at",
+    "id",
+    "policy"
+  ],
+  "title": "policy-acknowledgment",
+  "type": "object"
+}

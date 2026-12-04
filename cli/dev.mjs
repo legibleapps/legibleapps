@@ -21,6 +21,7 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { buildApp, printWarnings, SDK_DIR } from "./build.mjs";
 import { deployBundle } from "./deploy.mjs";
+import { Bundle } from "@legiblerecords/legible";
 import { runtimeDir } from "./runtime.mjs";
 
 const URL_BASE = "http://127.0.0.1:9876"; // where celld listens; the CLI talks to it here
@@ -79,6 +80,57 @@ export function signInLink(base, person, appId) {
 // A string that changes when any file under the paths does. Dependencies,
 // fixtures, hidden folders and the folders in `skip` are left out.
 const NEVER = new Set(["node_modules", "fixtures"]);
+const DEV_SIGNER = { sub: "dev-signer", name: "Dev signer", email: "dev-signer@example.test", tier: "signer" };
+
+// A Legible Records bundle's records, as loads for the dev host: each goes to
+// the first app whose manifest's records.emit lists its type, as the person
+// whose email is in its actor, author or person_match, else the first signer,
+// else a dev signer. Records are read from records/**/*.json, and the lines of
+// any .ndjson record set. The host strips the fields it writes (restore).
+// A record of a type no app here emits is skipped: { loads, skipped }, where
+// skipped counts them by type.
+export function recordsFromBundle(zipBytes, apps, people) {
+  const found = [];
+  const b = Bundle.open(zipBytes);
+  try {
+    const dec = new TextDecoder();
+    for (const path of b.paths()) {
+      if (!path.startsWith("records/")) continue;
+      if (path.endsWith(".json")) found.push(JSON.parse(dec.decode(b.file(path))));
+      else if (path.endsWith(".ndjson")) {
+        for (const line of dec.decode(b.file(path)).split("\n")) if (line.trim()) found.push(JSON.parse(line));
+      }
+    }
+  } finally {
+    b.free();
+  }
+  const byEmail = new Map(people.map((p) => [String(p.email ?? "").toLowerCase(), p]));
+  const fallback = people.find((p) => p.tier === "signer") ?? DEV_SIGNER;
+  const personOf = (r) => {
+    for (const k of ["actor", "author", "person_match"]) {
+      for (const e of r[k]?.emails ?? (r[k]?.email ? [r[k].email] : [])) {
+        const p = byEmail.get(String(e).toLowerCase());
+        if (p) return p;
+      }
+    }
+    return fallback;
+  };
+  const loads = [];
+  const skipped = new Map();
+  for (const r of found) {
+    const app = apps.find((a) => (a.manifest?.records?.emit ?? []).some((e) => e.type === r.$type));
+    if (!app) skipped.set(r.$type, (skipped.get(r.$type) ?? 0) + 1);
+    else loads.push({ app: app.id, as: personOf(r), type: r.$type, key: r.id, fields: r, restore: true });
+  }
+  return { loads, skipped };
+}
+
+// The line `dev --records` prints for what it skipped, or null.
+export function skippedLine(skipped) {
+  const n = [...skipped.values()].reduce((a, b) => a + b, 0);
+  return n ? `skipped ${n} record${n === 1 ? "" : "s"} of types no app here emits: ${[...skipped.keys()].sort().join(", ")}` : null;
+}
+
 function stampOf(paths, skip = []) {
   const out = [];
   const visit = (p, name) => {
@@ -111,8 +163,9 @@ async function up(url, tries = 120) {
   return false;
 }
 
-export async function dev(appDirs, { fixture } = {}) {
-  if (!appDirs.length) throw new Error("usage: legible-app dev <appDir>... [--fixture NAME]");
+export async function dev(appDirs, { fixture, records } = {}) {
+  if (!appDirs.length) throw new Error("usage: legible-app dev <appDir>... [--fixture NAME] [--records FILE]");
+  const bundleBytes = records ? new Uint8Array(readFileSync(records)) : null;
   const apps = appDirs.map((d) => ({ dir: resolve(d) }));
   // Read fixtures before starting anything, so a mistake in one costs nothing.
   for (const a of apps) a.fixture = fixture ? loadFixture(a.dir, fixture) : null;
@@ -123,6 +176,16 @@ export async function dev(appDirs, { fixture } = {}) {
   writeFileSync(logFile, "");
   const log = (source, line) => appendFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), source, line }) + "\n");
   const say = (line) => { console.log(line); log("dev", line); };
+
+  // A bundle's records, sorted out before anything starts: which app loads
+  // each, and what no app here emits (skipped, and said so).
+  let bundle = null;
+  if (bundleBytes) {
+    const manifests = apps.map((a) => JSON.parse(readFileSync(join(a.dir, "legible-app.json"), "utf8")));
+    bundle = recordsFromBundle(bundleBytes, manifests.map((m) => ({ id: m.id, manifest: m })), apps.flatMap((a) => a.fixture?.people ?? []));
+    const line = skippedLine(bundle.skipped);
+    if (line) say(line);
+  }
 
   // The platform runs from its build (scripts/build-platform.mjs) and reads
   // its variables from .dev.vars beside it.
@@ -248,6 +311,11 @@ export async function dev(appDirs, { fixture } = {}) {
       await deploy(a);
       for (const r of a.fixture?.records ?? []) await api("/api/dev/records", { app: a.id, ...r });
       if (a.fixture) say(`loaded fixture "${fixture}": ${a.fixture.people.length} people, ${a.fixture.records.length} records`);
+    }
+
+    if (bundle) {
+      for (const l of bundle.loads) await api("/api/dev/records", l);
+      say(`loaded ${bundle.loads.length} records from ${records}`);
     }
 
     say("");
