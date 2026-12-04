@@ -143,6 +143,16 @@ export function authorityOf(manifest) {
     emits: (m.records?.emit ?? []).map((e) => ({ type: `${e.type} v${e.version}`, tier: e.tier })).sort((a, b) => byText(a.type, b.type)),
     streams: (m.streams ?? []).map((s) => ({ name: s.name, type: s.type, version: s.version ?? null })).sort((a, b) => byText(a.name, b.name) || byText(a.type, b.type)),
     egress: (m.egress ?? []).map((e) => e.credential).sort(byText),
+    // Each intent: its name, label (for people), lowest tier, and what it
+    // writes as "<type> <operations>", the operations sorted.
+    intents: Object.entries(m.intents ?? {}).map(([name, i]) => ({
+      name,
+      label: typeof i?.label === "string" && i.label !== "" ? i.label : null,
+      tier: i?.tier === "signer" ? "signer" : "staff",
+      writes: Object.entries(i?.writes ?? {})
+        .map(([type, ops]) => `${type} ${[...new Set(Array.isArray(ops) ? ops : [])].sort(byText).join(", ")}`)
+        .sort(byText),
+    })).sort((a, b) => byText(a.name, b.name)),
     schedule: m.schedule?.every ?? null,
     script: m.assets != null,
     typst: typeof m.typst?.profile === "string" ? m.typst.profile : null,
@@ -155,7 +165,7 @@ export function authorityOf(manifest) {
 const who = (tier) => (tier === "signer" ? "signers" : "staff");
 
 export function authorityDiff(before, after) {
-  const b = before ?? { audience: "signer", reads: [], emits: [], streams: [], egress: [], schedule: null, script: false, typst: null, cpuMs: 0, scheduledCpuMs: 0 };
+  const b = before ?? { audience: "signer", reads: [], emits: [], streams: [], egress: [], intents: [], schedule: null, script: false, typst: null, cpuMs: 0, scheduledCpuMs: 0 };
   const wider = [];
   const narrower = [];
 
@@ -179,6 +189,26 @@ export function authorityDiff(before, after) {
 
   for (const c of after.egress) if (!b.egress.includes(c)) wider.push(`Now calls out with the credential ${c}`);
   for (const c of b.egress) if (!after.egress.includes(c)) narrower.push(`No longer calls out with the credential ${c}`);
+
+  // An authority kept from before intents has none.
+  const wasI = new Map((b.intents ?? []).map((i) => [i.name, i]));
+  const isI = new Map((after.intents ?? []).map((i) => [i.name, i]));
+  const writesOf = (i) => new Map(i.writes.map((w) => { const at = w.indexOf(" "); return [w.slice(0, at), w.slice(at + 1).split(", ")]; }));
+  const VERB = { create: "creates", update: "updates", remove: "removes" };
+  for (const [name, i] of isI) {
+    const old = wasI.get(name);
+    if (!old) {
+      wider.push(`Now also does ${name}${i.label ? ` (${i.label})` : ""}, as ${who(i.tier)}${i.writes.length ? `: ${i.writes.join("; ")}` : ""}`);
+      continue;
+    }
+    if (old.tier === "signer" && i.tier === "staff") wider.push(`${name} is now open to all staff`);
+    else if (old.tier === "staff" && i.tier === "signer") narrower.push(`${name} now needs a signer`);
+    const wasW = writesOf(old);
+    const isW = writesOf(i);
+    for (const [type, ops] of isW) for (const op of ops) if (!wasW.get(type)?.includes(op)) wider.push(`${name} now also ${VERB[op] ?? `${op}s`} ${type}`);
+    for (const [type, ops] of wasW) for (const op of ops) if (!isW.get(type)?.includes(op)) narrower.push(`${name} no longer ${VERB[op] ?? `${op}s`} ${type}`);
+  }
+  for (const name of wasI.keys()) if (!isI.has(name)) narrower.push(`No longer does ${name}`);
 
   if (after.script && !b.script) wider.push("Now runs script in the browser");
   if (!after.script && b.script) narrower.push("No longer runs script in the browser");
