@@ -188,6 +188,7 @@ runs, whatever headers it was sent.
 | `browser` | The path to open, at `app`'s hostname |
 | `as` | Who opens it: the browser signs in at the host first (the adapter's `browserSignIn`), then goes through the runtime's own exchange with the app |
 | `click` | *Optional.* A CSS selector to press once the page has loaded, as a person would (a form's button); the rest of the step reads the page it leads to |
+| `listen` | *Optional.* A port the runner listens on at `127.0.0.1` while the step runs, answering every request with an empty page, as a program on the person's computer would (a CLI waiting for its sign-in) |
 | `waitMs` | How long to let the page run after it loads (default 300) |
 | `expect.status` | The page's status |
 | `expect.evaluate`, `expect.equals` | A JavaScript expression evaluated in the page, and the value it must equal |

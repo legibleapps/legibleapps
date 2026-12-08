@@ -828,6 +828,7 @@ async function runBrowserStep(step, n, vars) {
   const app = step.app ?? null;
   const at = `step ${n + 1} (browser ${app ?? "host"}${step.browser}${step.as ? ` as ${step.as}` : ""}): ${step.says ?? ""}`;
   const context = await (await browserFor()).newContext();
+  let listener;
   try {
     const page = await context.newPage();
     // Signed in as a person does it: at the host, then through the
@@ -837,11 +838,23 @@ async function runBrowserStep(step, n, vars) {
       if (!person) throw new Error(`no person "${step.as}"`);
       await page.goto(await runtime.browserSignIn(person));
     }
+    // listen: a program on this computer listening on that port, as a CLI
+    // waits for its sign-in (cli-sign-in/1). It answers every request with
+    // an empty page, so a step can read where the browser was led.
+    if (step.listen !== undefined) {
+      listener = http.createServer((_, res) => res.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>listening</title>"));
+      await new Promise((ok, fail) => listener.once("error", fail).listen(step.listen, "127.0.0.1", ok));
+    }
     let response = await page.goto(runtime.url(app) + fill(step.browser, app, vars));
     // click: press an element, as a person would, and read the page it leads
-    // to (a form's answer) instead of the one opened.
+    // to (a form's answer) instead of the one opened. A browser that refuses
+    // to go there (a page's policy, say) leaves the step failing here.
     if (step.click !== undefined) {
-      [response] = await Promise.all([page.waitForNavigation(), page.click(step.click)]);
+      try {
+        [response] = await Promise.all([page.waitForNavigation({ timeout: 10000 }), page.click(step.click)]);
+      } catch (err) {
+        assert.fail(`${at}: pressing ${step.click} led nowhere (${err.message.split("\n")[0]}); the page is still ${page.url()}`);
+      }
     }
     await page.waitForTimeout(step.waitMs ?? 300);
     const e = step.expect ?? {};
@@ -851,6 +864,7 @@ async function runBrowserStep(step, n, vars) {
     }
   } finally {
     await context.close();
+    listener?.close();
   }
 }
 
