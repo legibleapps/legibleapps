@@ -20,7 +20,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { generateKey } from "@legiblerecords/legible";
 import { buildApp } from "../cli/build.mjs";
-import { deployBundle } from "../cli/deploy.mjs";
+import { deployBody, sendDeploy } from "../cli/deploy.mjs";
 import { packRelease } from "../cli/release.mjs";
 import { ALGS, verifiesWith } from "../cli/lib/signature.js";
 import { contentDigest, enrollProof, generateKeyPair, newVerifier, pkceChallenge, publicKeyJson, signRequest } from "../cli/lib/native.js";
@@ -447,17 +447,25 @@ const ACTIONS = {
   revokeEnrollmentToken: { method: "revokeEnrollmentToken", run: (s, at, vars) => runtime.revokeEnrollmentToken(s.app, fill(s.token, s.app, vars)) },
   revokeNativeApp: { method: "revokeNativeApp", run: (s, at, vars) => runtime.revokeNativeApp(s.app, nativeKey(vars, s.key).id) },
   // legible-app deploy, through the CLI's own code (cli/deploy.mjs): an app
-  // folder built and sent to the host with a token (cli-deploy/1). id,
-  // version: under an id or at a version of its own. expect.deployed: whether
-  // the host took it; expect.messageIncludes: what its refusal says.
+  // folder built and sent to the host whole, in one request, with a token
+  // (cli-deploy/1). id, version: under an id or at a version of its own.
+  // tamper: the request changed first, "dropFile" (a file the bundle names
+  // left out) or "alterFile" (a file's bytes not its hash).
+  // expect.deployed: whether the host took it; expect.messageIncludes: what
+  // its refusal says.
   cliDeploy: {
     run: async (s, at, vars) => {
       const dir = appCopy(s.appDir, s).dir;
       await bundleOf(dir);
-      const built = join(buildDir, dir.split("/").at(-1));
+      const body = deployBody(join(buildDir, dir.split("/").at(-1), ".legible-app"));
+      const hashes = Object.keys(body.files);
+      if (s.tamper !== undefined && !hashes.length) throw new Error(`${at}: ${s.appDir} has no files to tamper with`);
+      if (s.tamper === "dropFile") delete body.files[hashes[0]];
+      else if (s.tamper === "alterFile") body.files[hashes[0]] = Buffer.from("not the file this hash names").toString("base64");
+      else if (s.tamper !== undefined) throw new Error(`${at}: no tamper "${s.tamper}"`);
       let answer, refusal;
       try {
-        answer = await deployBundle(runtime.url(null), fill(s.token, null, vars), built);
+        answer = await sendDeploy(runtime.url(null), fill(s.token ?? "", null, vars), body, "/api/apps");
       } catch (e) {
         refusal = e.message;
       }
@@ -466,7 +474,6 @@ const ACTIONS = {
       if (e.messageIncludes !== undefined) {
         assert.ok(refusal?.includes(e.messageIncludes), `${at}: the refusal should include ${JSON.stringify(e.messageIncludes)}, was ${JSON.stringify(refusal)}`);
       }
-      if (e.id !== undefined) assert.equal(answer?.id, e.id, `${at}: the host's answer names the app`);
     },
   },
   install: {

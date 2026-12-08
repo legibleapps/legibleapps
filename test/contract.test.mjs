@@ -115,8 +115,12 @@ test("every case is well formed", () => {
         continue;
       }
       if (s.action !== undefined) {
-        assert.ok(["runSchedule", "setCredential", "install", "crash", "loseNode", "scanAtRest", "scanLogs", "scanAnswers", "scanOffNode", "tamperOffNode", "enableNativeApps", "disableNativeApps", "enrollmentToken", "revokeEnrollmentToken", "revokeNativeApp", "signOutEverywhere", "exchangeSession"].includes(s.action), `${f}: no action "${s.action}"`);
+        assert.ok(["runSchedule", "setCredential", "install", "crash", "loseNode", "scanAtRest", "scanLogs", "scanAnswers", "scanOffNode", "tamperOffNode", "enableNativeApps", "disableNativeApps", "enrollmentToken", "revokeEnrollmentToken", "revokeNativeApp", "signOutEverywhere", "exchangeSession", "cliDeploy"].includes(s.action), `${f}: no action "${s.action}"`);
         // Signing out, and trading a host session for an app's, name a person; the trade says what it expects.
+        if (s.action === "cliDeploy") {
+          assert.ok(typeof s.appDir === "string" && typeof s.token === "string", `${f}: cliDeploy names appDir and token`);
+          assert.ok(s.tamper === undefined || ["dropFile", "alterFile"].includes(s.tamper), `${f}: no tamper "${s.tamper}"`);
+        }
         if (["signOutEverywhere", "exchangeSession"].includes(s.action)) assert.ok(["alice", "sam"].includes(s.who), `${f}: ${s.action} names who`);
         if (s.action === "exchangeSession") assert.equal(typeof s.expect?.session, "boolean", `${f}: exchangeSession expects a session or none`);
         if (s.priorSession !== undefined) assert.ok(c.steps.slice(0, c.steps.indexOf(s)).some((o) => o.action === "signOutEverywhere" && o.who === s.who), `${f}: priorSession comes after ${s.who} signs out everywhere`);
