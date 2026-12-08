@@ -1,0 +1,24 @@
+{
+  "id": "cli-sign-in-browser",
+  "title": "A person's browser follows the confirmation to the CLI on their computer",
+  "requires": [
+    "cli-sign-in/1"
+  ],
+  "steps": [
+    {
+      "as": "sam",
+      "browser": "/auth/cli?state=state-browser-0123&challenge=BZkjsOi50JQOjvDrnxhtkTW8Ju-uvW6d_4KAcVxqq2Q&port=48131",
+      "listen": 48131,
+      "click": "form[action='/auth/cli'] button, form[action='/auth/cli'] [type=submit]",
+      "says": "sam confirms in a real browser, which arrives at the CLI with the state and a code: nothing on the page (its policy, say) stops the way there",
+      "expect": {
+        "evaluate": "[location.origin + location.pathname, new URLSearchParams(location.search).get('state'), (new URLSearchParams(location.search).get('code') ?? '').length > 0]",
+        "equals": [
+          "http://127.0.0.1:48131/callback",
+          "state-browser-0123",
+          true
+        ]
+      }
+    }
+  ]
+}
