@@ -1,0 +1,80 @@
+{
+  "id": "cli-sign-in-sign-out",
+  "title": "Signing out everywhere ends the person's CLI tokens",
+  "requires": [
+    "cli-sign-in/1"
+  ],
+  "steps": [
+    {
+      "as": "sam",
+      "path": "/auth/cli?state=state-signout-0123&challenge=BZkjsOi50JQOjvDrnxhtkTW8Ju-uvW6d_4KAcVxqq2Q&port=48124",
+      "says": "sam is asked to confirm",
+      "expect": {
+        "status": 200
+      },
+      "saveForm": {
+        "f": "/auth/cli"
+      }
+    },
+    {
+      "method": "POST",
+      "as": "sam",
+      "path": "/auth/cli",
+      "headers": {
+        "origin": "{host}",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:f}",
+      "says": "sam confirms: the code goes to the CLI on 127.0.0.1",
+      "expect": {
+        "status": 302,
+        "headerStartsWith": {
+          "location": "http://127.0.0.1:48124/callback?"
+        }
+      },
+      "saveQuery": {
+        "c": "code"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/cli/token",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"code\": \"{var:c}\", \"verifier\": \"cli-verifier-sam-0123456789abcdefghijklmnopqrstuv\"}",
+      "says": "the CLI trades the code with its verifier",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "t": "token"
+      }
+    },
+    {
+      "path": "/api/apps",
+      "headers": {
+        "authorization": "Bearer {var:t}"
+      },
+      "says": "the token works",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "action": "signOutEverywhere",
+      "says": "sam signs out everywhere",
+      "who": "sam"
+    },
+    {
+      "path": "/api/apps",
+      "headers": {
+        "authorization": "Bearer {var:t}"
+      },
+      "says": "and no longer does",
+      "expect": {
+        "status": 401
+      }
+    }
+  ]
+}

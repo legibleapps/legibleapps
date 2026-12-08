@@ -1,0 +1,76 @@
+{
+  "id": "cli-sign-in-tier",
+  "title": "A token is its person's, at their tier",
+  "requires": [
+    "cli-sign-in/1"
+  ],
+  "steps": [
+    {
+      "as": "alice",
+      "path": "/auth/cli?state=state-tier-01234567&challenge=6RHWs9JOEj_vzTcKwsw9hORPrPNQCSNrRIsmGGTSDaM&port=48124",
+      "says": "alice is asked to confirm",
+      "expect": {
+        "status": 200
+      },
+      "saveForm": {
+        "f": "/auth/cli"
+      }
+    },
+    {
+      "method": "POST",
+      "as": "alice",
+      "path": "/auth/cli",
+      "headers": {
+        "origin": "{host}",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:f}",
+      "says": "alice confirms: the code goes to the CLI on 127.0.0.1",
+      "expect": {
+        "status": 302,
+        "headerStartsWith": {
+          "location": "http://127.0.0.1:48124/callback?"
+        }
+      },
+      "saveQuery": {
+        "c": "code"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/cli/token",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"code\": \"{var:c}\", \"verifier\": \"cli-verifier-alice-0123456789abcdefghijklmnopqrs\"}",
+      "says": "the CLI trades the code with its verifier",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"staff\""
+      },
+      "saveJson": {
+        "t": "token"
+      }
+    },
+    {
+      "path": "/api/apps",
+      "headers": {
+        "authorization": "Bearer {var:t}"
+      },
+      "says": "staff's token gets 401 on a signer's API, as staff would",
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "path": "/api/apps",
+      "headers": {
+        "authorization": "Bearer cli.not-a-token"
+      },
+      "says": "a token that isn't one gets 401",
+      "expect": {
+        "status": 401
+      }
+    }
+  ]
+}

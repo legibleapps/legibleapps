@@ -55,7 +55,7 @@ profiles: { "memory-limit/1": { memoryMb: 128 } }
 
 | Runtime | Profiles |
 |---|---|
-| The reference runtime, on celld | `access-log/1`, with `retentionDays` 365; `journal/1`, with `retentionDays` 30; `releases/1`; `durability/1` (a crash is celld killed outright and started again on its state); `node-loss/1`, with `lossSeconds` 0 (celld answers a write once its bucket has it); `sealed-secrets/1` (secrets sealed by the CLI to the host's sealing key, opened on the node only by the signer, for the egress proxy's call or one token request: `docs/architecture.md` § Sealed values). Not `memory-limit/1`: celld has no memory limit per app, only for its whole process. `CELLD_V8_HEAP_LIMIT_MB` is one value for every isolate, and set to 256 under the reference runtime in development it stopped no app holding more. So not `streams-bounded/1` either, which needs `memory-limit/1`, though its writer is built for it. Not `offnode-encrypted/1`: celld puts plain SQLite pages and logs in the bucket. Through an encrypting S3 proxy (`rclone serve s3` over `crypt`) it deployed, ran and restored, but the proxy checks a conditional write and then makes a plain one, so two writers both won a new lease 13 times in 20; encryption for celld has to keep its conditional writes. Not `typst/1`: a renderer in celld's process cost it about 300 MiB more, 420 at its peak, with a CPU limit only through `LOADER`, which takes the module as bytes (`outposts/proto/typst`); the Rust runtime is where it goes |
+| The reference runtime, on celld | `access-log/1`, with `retentionDays` 365; `journal/1`, with `retentionDays` 30; `releases/1`; `cli-sign-in/1`; `durability/1` (a crash is celld killed outright and started again on its state); `node-loss/1`, with `lossSeconds` 0 (celld answers a write once its bucket has it); `sealed-secrets/1` (secrets sealed by the CLI to the host's sealing key, opened on the node only by the signer, for the egress proxy's call or one token request: `docs/architecture.md` § Sealed values). Not `memory-limit/1`: celld has no memory limit per app, only for its whole process. `CELLD_V8_HEAP_LIMIT_MB` is one value for every isolate, and set to 256 under the reference runtime in development it stopped no app holding more. So not `streams-bounded/1` either, which needs `memory-limit/1`, though its writer is built for it. Not `offnode-encrypted/1`: celld puts plain SQLite pages and logs in the bucket. Through an encrypting S3 proxy (`rclone serve s3` over `crypt`) it deployed, ran and restored, but the proxy checks a conditional write and then makes a plain one, so two writers both won a new lease 13 times in 20; encryption for celld has to keep its conditional writes. Not `typst/1`: a renderer in celld's process cost it about 300 MiB more, 420 at its peak, with a CPU limit only through `LOADER`, which takes the module as bytes (`outposts/proto/typst`); the Rust runtime is where it goes |
 
 ## memory-limit/1
 
@@ -811,6 +811,59 @@ celld. In Wasmtime, about twice native's time: a letter in 9 ms, a 32-page
 report with 96 tables in about 500 ms, in 105 MiB. A process running it,
 the module compiled ahead of time, held 14 MiB loaded and 137 MiB at its
 peak, and each render's memory was freed as it ended.
+
+## cli-sign-in/1
+
+The CLI signs in as a person: `legible-app login` gets a token that calls
+the host's API as whoever approved it in their browser, so what the CLI
+does (a deploy, a pin, an export) is logged under a name, not the deploy
+token's nobody. A promise to whoever runs the host that the token is
+handed only to a program on the computer of the person who approved it,
+only once they have said yes on the host's own page, and that it ends
+when they sign out. And a promise to whoever writes a CLI that it signs
+in the same way with every runtime that claims this. `cli/login.mjs` is
+the CLI's side.
+
+It needs the adapter's `signOutEverywhere` (conformance/README.md, § An
+adapter): what a person does when they sign out.
+
+### Parameters
+
+None.
+
+### The surface
+
+On the host's own hostname. Statuses, the JSON fields named here, the
+form's action, the redirect's form, the token's prefix and the words a
+guarantee quotes are fixed; the pages' markup and the other words of a
+refusal are the runtime's own.
+
+| Request | Answer |
+|---|---|
+| `GET /auth/cli?state=&challenge=&port=` (or `paste=1` in place of `port`) | For a person signed in at the host (a `GET` from nobody is redirected to sign in, coming back here): a page asking them to confirm that the CLI on their computer may act as them at this host, with a form whose `action` is `/auth/cli`. `state` is 16 to 64 characters of `A-Za-z0-9_-`; `challenge` the PKCE `S256` challenge (RFC 7636) of a verifier only the CLI knows, 43 characters; `port` a port from 1024, where the CLI listens on `127.0.0.1`. Any of them wrong, or neither `port` nor `paste=1`: `400` |
+| `POST /auth/cli` | The form, URL-encoded, from the host's own origin (another origin: `403`; nobody signed in, or a session that signing out ended: `401`): a `302` to `http://127.0.0.1:<port>/callback?state=<state>&code=<code>`, or with `paste=1`, a page showing the code for the person to paste. The code works once, within five minutes, and only with its verifier |
+| `POST /auth/cli/token`, JSON `{ code, verifier }` | With no `Origin` header (with one: `403`): `200` and `{ token, exp, user }`. `token` starts `cli.`; `exp` is when it ends, in seconds since 1970, at most 12 hours on; `user` is `{ sub, tier, name, email }`, `email` `null` where there is none. A code spent, expired or unknown, or a verifier that isn't the challenge's: `400` |
+
+The token is sent as `Authorization: Bearer <token>` on the host's
+`/api/` requests, and stands for the person who approved it, at their
+tier, as their own session there would: a signer's token does what a
+signer may, staff's what staff may. A write with it needs no `Origin`.
+It is never a session anywhere else: not on the host's pages, and not on
+any app's hostname.
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| A signed-in person who confirms on the host's page gets a code at `127.0.0.1` on the CLI's port, or on the page with `paste=1`, which the CLI trades with its verifier for a `cli.` token that calls the host's API as them | [cli-sign-in-exchange](../conformance/cases/cli-sign-in-exchange.json), [cli-sign-in-paste](../conformance/cases/cli-sign-in-paste.json) |
+| A code works once and only with its verifier | [cli-sign-in-code-once](../conformance/cases/cli-sign-in-code-once.json) |
+| Nothing is handed out without the person confirming on the host's page: the page needs them signed in, refuses a malformed request, and its form is refused from another origin or from nobody | [cli-sign-in-confirm](../conformance/cases/cli-sign-in-confirm.json) |
+| A write to the API with the token needs no `Origin` | [cli-sign-in-writes](../conformance/cases/cli-sign-in-writes.json) |
+| The token is traded only by a program: a request with an `Origin` gets `403`, whatever its code | [cli-sign-in-not-a-browser](../conformance/cases/cli-sign-in-not-a-browser.json) |
+| The token is the person's, at their tier: staff's gets `401` where staff would, and a token that isn't one gets `401` | [cli-sign-in-tier](../conformance/cases/cli-sign-in-tier.json) |
+| Signing out everywhere ends the person's tokens too | [cli-sign-in-sign-out](../conformance/cases/cli-sign-in-sign-out.json) |
+| A token lasts at most 12 hours, and a code at most five minutes | *by review* |
+| A token is never a session on the host's pages or on an app's hostname | *by review* |
 
 ## Coming next
 

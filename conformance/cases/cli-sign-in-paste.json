@@ -1,0 +1,37 @@
+{
+  "id": "cli-sign-in-paste",
+  "title": "With paste=1, the code is shown on the page for the person to paste, and goes nowhere else",
+  "requires": [
+    "cli-sign-in/1"
+  ],
+  "steps": [
+    {
+      "as": "sam",
+      "path": "/auth/cli?state=state-paste-012345&challenge=BZkjsOi50JQOjvDrnxhtkTW8Ju-uvW6d_4KAcVxqq2Q&paste=1",
+      "says": "sam is asked to confirm",
+      "expect": {
+        "status": 200
+      },
+      "saveForm": {
+        "f": "/auth/cli"
+      }
+    },
+    {
+      "method": "POST",
+      "as": "sam",
+      "path": "/auth/cli",
+      "headers": {
+        "origin": "{host}",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:f}",
+      "says": "sam confirms: the page shows the code, and redirects nowhere",
+      "expect": {
+        "status": 200,
+        "headersAbsent": [
+          "location"
+        ]
+      }
+    }
+  ]
+}
