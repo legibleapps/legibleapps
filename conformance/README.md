@@ -208,6 +208,7 @@ would, rather than answering a request:
 | `enrollmentToken` | `app`, `label`, `saveAs` | A signer creates an enrollment token for the app, with the label; the runner saves it under `saveAs` |
 | `revokeEnrollmentToken` | `app`, `token` | A signer revokes the token (placeholders filled) |
 | `revokeNativeApp` | `app`, `key` | A signer revokes the native app that key enrolled as |
+| `cliDeploy` | `appDir`, `id`, `version`, `token`, `tamper`, `expect: { deployed, messageIncludes }` | Deploys `apps/<appDir>` with `token` through the CLI's own code (`cli/deploy.mjs`, `cli-deploy/1`), and needs no adapter method. `tamper` changes the request first: `dropFile` leaves a file the bundle names out, `alterFile` sends other bytes under a file's hash |
 | `signOutEverywhere` | `who` | The person (`alice` or `sam`) signs out at the host. The runner keeps the sessions it held for them as their prior sessions, for `priorSession`, until the case ends, and signs them in again when a later step needs it |
 | `exchangeSession` | `who`, `app`, `priorSession`, `expect: { session }` | The person's session at the host (with `priorSession`, the one from before they signed out) is traded for one at the app, as signing in at an app does: `session` says whether the host gives one |
 | `crash` | | The runtime stops without warning, as a killed process does, and starts again on what it had stored (`durability/1`) |

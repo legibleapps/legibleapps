@@ -303,7 +303,7 @@ export async function dev(appDirs, { fixture, records } = {}) {
       const built = await buildApp(a.dir);
       a.id = built.manifest.id;
       const r = await deployBundle(URL_BASE, TOKEN, built.dir, "/api/dev/apps");
-      say(`deployed ${r.id} (${r.bundleHash.slice(0, 12)})${r.files ? `, ${r.files} files` : ""}`);
+      say(`deployed ${r.id} (${r.bundleHash.slice(0, 12)})`);
       printWarnings(built.warnings, r.warnings);
     };
 

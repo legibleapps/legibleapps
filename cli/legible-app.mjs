@@ -135,7 +135,7 @@ export async function run(argv, commands = {}) {
     const { deployBundle } = await import("./deploy.mjs");
     const built = await buildApp(target);
     const r = await deployBundle(url, token, built.dir);
-    console.log(`deployed ${r.id} v${r.version} (${r.bundleHash.slice(0, 16)})${files(r.files)}`);
+    console.log(`deployed ${r.id} v${r.version} (${r.bundleHash.slice(0, 16)})${files(Object.keys(built.assets).length)}`);
     printWarnings(built.warnings, r.warnings);
     return;
   }

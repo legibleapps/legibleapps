@@ -1,0 +1,131 @@
+{
+  "id": "cli-deploy-whole",
+  "title": "legible-app deploy sends the bundle whole, and the host installs all of it or nothing",
+  "requires": [
+    "cli-deploy/1",
+    "cli-sign-in/1"
+  ],
+  "steps": [
+    {
+      "as": "sam",
+      "path": "/auth/cli?state=state-deploy-0123&challenge=BZkjsOi50JQOjvDrnxhtkTW8Ju-uvW6d_4KAcVxqq2Q&port=48124",
+      "says": "sam signs the CLI in (cli-sign-in/1)",
+      "expect": {
+        "status": 200
+      },
+      "saveForm": {
+        "f": "/auth/cli"
+      }
+    },
+    {
+      "method": "POST",
+      "as": "sam",
+      "path": "/auth/cli",
+      "headers": {
+        "origin": "{host}",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:f}",
+      "says": "and confirms",
+      "expect": {
+        "status": 302
+      },
+      "saveQuery": {
+        "c": "code"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/cli/token",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"code\": \"{var:c}\", \"verifier\": \"cli-verifier-sam-0123456789abcdefghijklmnopqrstuv\"}",
+      "says": "the CLI has its token",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "t": "token"
+      }
+    },
+    {
+      "action": "cliDeploy",
+      "appDir": "probe-files",
+      "id": "cli-deploy-probe",
+      "version": 1,
+      "token": "",
+      "says": "a deploy with no token is refused",
+      "expect": {
+        "deployed": false,
+        "messageIncludes": "401"
+      }
+    },
+    {
+      "action": "cliDeploy",
+      "appDir": "probe-files",
+      "id": "cli-deploy-probe",
+      "version": 1,
+      "token": "{var:t}",
+      "says": "sam's CLI deploys the app, its files in the same request",
+      "expect": {
+        "deployed": true
+      }
+    },
+    {
+      "app": "cli-deploy-probe",
+      "as": "alice",
+      "path": "/own.js",
+      "says": "and the app serves its file",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "own file"
+      }
+    },
+    {
+      "action": "cliDeploy",
+      "appDir": "probe-files",
+      "id": "cli-deploy-probe",
+      "version": 2,
+      "token": "{var:t}",
+      "tamper": "dropFile",
+      "says": "version 2 without one of its files is refused",
+      "expect": {
+        "deployed": false
+      }
+    },
+    {
+      "action": "cliDeploy",
+      "appDir": "probe-files",
+      "id": "cli-deploy-probe",
+      "version": 2,
+      "token": "{var:t}",
+      "tamper": "alterFile",
+      "says": "and with a file that isn't its hash",
+      "expect": {
+        "deployed": false
+      }
+    },
+    {
+      "action": "cliDeploy",
+      "appDir": "probe-files",
+      "id": "cli-deploy-probe",
+      "version": 2,
+      "token": "{var:t}",
+      "says": "version 2 whole is taken, so neither refusal installed anything: a version only rises",
+      "expect": {
+        "deployed": true
+      }
+    },
+    {
+      "app": "cli-deploy-probe",
+      "as": "alice",
+      "path": "/own.js",
+      "says": "and the app still serves its file",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "own file"
+      }
+    }
+  ]
+}

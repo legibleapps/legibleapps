@@ -55,7 +55,7 @@ profiles: { "memory-limit/1": { memoryMb: 128 } }
 
 | Runtime | Profiles |
 |---|---|
-| The reference runtime, on celld | `access-log/1`, with `retentionDays` 365; `journal/1`, with `retentionDays` 30; `releases/1`; `cli-sign-in/1`; `durability/1` (a crash is celld killed outright and started again on its state); `node-loss/1`, with `lossSeconds` 0 (celld answers a write once its bucket has it); `sealed-secrets/1` (secrets sealed by the CLI to the host's sealing key, opened on the node only by the signer, for the egress proxy's call or one token request: `docs/architecture.md` § Sealed values). Not `memory-limit/1`: celld has no memory limit per app, only for its whole process. `CELLD_V8_HEAP_LIMIT_MB` is one value for every isolate, and set to 256 under the reference runtime in development it stopped no app holding more. So not `streams-bounded/1` either, which needs `memory-limit/1`, though its writer is built for it. Not `offnode-encrypted/1`: celld puts plain SQLite pages and logs in the bucket. Through an encrypting S3 proxy (`rclone serve s3` over `crypt`) it deployed, ran and restored, but the proxy checks a conditional write and then makes a plain one, so two writers both won a new lease 13 times in 20; encryption for celld has to keep its conditional writes. Not `typst/1`: a renderer in celld's process cost it about 300 MiB more, 420 at its peak, with a CPU limit only through `LOADER`, which takes the module as bytes (`outposts/proto/typst`); the Rust runtime is where it goes |
+| The reference runtime, on celld | `access-log/1`, with `retentionDays` 365; `journal/1`, with `retentionDays` 30; `releases/1`; `cli-sign-in/1`; `durability/1` (a crash is celld killed outright and started again on its state); `node-loss/1`, with `lossSeconds` 0 (celld answers a write once its bucket has it); `sealed-secrets/1` (secrets sealed by the CLI to the host's sealing key, opened on the node only by the signer, for the egress proxy's call or one token request: `docs/architecture.md` § Sealed values). Not `memory-limit/1`: celld has no memory limit per app, only for its whole process. `CELLD_V8_HEAP_LIMIT_MB` is one value for every isolate, and set to 256 under the reference runtime in development it stopped no app holding more. So not `streams-bounded/1` either, which needs `memory-limit/1`, though its writer is built for it. Not `offnode-encrypted/1`: celld puts plain SQLite pages and logs in the bucket. Through an encrypting S3 proxy (`rclone serve s3` over `crypt`) it deployed, ran and restored, but the proxy checks a conditional write and then makes a plain one, so two writers both won a new lease 13 times in 20; encryption for celld has to keep its conditional writes. Not `typst/1`: a renderer in celld's process cost it about 300 MiB more, 420 at its peak, with a CPU limit only through `LOADER`, which takes the module as bytes (`outposts/proto/typst`); the Rust runtime is where it goes. Not yet `cli-deploy/1`: celld takes a bundle's files one by one (`PUT /api/files/<sha256>`) and the bundle apart, so `legible-app deploy` and `legible-app dev` reach it only once it takes the bundle whole |
 
 ## memory-limit/1
 
@@ -865,6 +865,41 @@ any app's hostname.
 | Signing out everywhere ends the person's tokens too | [cli-sign-in-sign-out](../conformance/cases/cli-sign-in-sign-out.json) |
 | A token lasts at most 12 hours, and a code at most five minutes | *by review* |
 | A token is never a session on the host's pages or on an app's hostname | *by review* |
+
+## cli-deploy/1
+
+The CLI deploys an app straight to a host: `legible-app deploy` sends the
+bundle `legible-app build` wrote, whole, in one request, and the host
+installs all of it or nothing. A promise to whoever writes a CLI that a
+deploy is the same request at every runtime that claims this, and to
+whoever runs the host that a deploy is one act by one signer, with nothing
+stored apart from the app it belongs to. Apps are small, so a deploy sends
+every file every time. `cli/deploy.mjs` is the CLI's side.
+
+### Parameters
+
+None.
+
+### The surface
+
+On the host's own hostname, with what `/api/` takes: a signer's session
+(writes from the host's own origin), a signer's `cli.` token
+(cli-sign-in/1), or the host's deploy token.
+
+| Request | Answer |
+|---|---|
+| `POST /api/apps`, JSON `{ bundle, files }` | `bundle` is `bundle.json` as `legible-app build` writes it (contract § The bundle and its hash); `files` holds every static and Typst file the bundle names, once each, base64, under its SHA-256 in hex. Installed: `200` and `{ installed: true, id, version, bundleHash }`, and the app runs at that version. Refused: `400` and `{ installed: false, message }`, and nothing changes: not the app installed, and no file kept. A file the bundle names that isn't in `files`, or whose bytes aren't its hash, is refused, whatever the host already holds. Nobody signed in, or below signer: `401` |
+
+The checks a deploy makes of the bundle itself (its manifest, its version
+rising, its files' sizes) are the contract's, and its refusals say which
+failed.
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| A signer's CLI deploys an app and its files in one request, and nobody signed in can't | [cli-deploy-whole](../conformance/cases/cli-deploy-whole.json) |
+| A deploy is whole or refused: one missing a file, or with a file that isn't its hash, installs nothing | [cli-deploy-whole](../conformance/cases/cli-deploy-whole.json) |
 
 ## Coming next
 
