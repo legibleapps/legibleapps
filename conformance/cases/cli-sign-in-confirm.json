@@ -1,0 +1,96 @@
+{
+  "id": "cli-sign-in-confirm",
+  "title": "Nothing is handed out without the person confirming on the host's own page",
+  "requires": [
+    "cli-sign-in/1"
+  ],
+  "steps": [
+    {
+      "path": "/auth/cli?state=state-confirm-0123&challenge=BZkjsOi50JQOjvDrnxhtkTW8Ju-uvW6d_4KAcVxqq2Q&port=48124",
+      "says": "nobody signed in is sent to sign in",
+      "expect": {
+        "either": [
+          {
+            "status": 302
+          },
+          {
+            "status": 303
+          },
+          {
+            "status": 307
+          }
+        ]
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/auth/cli?state=short&challenge=BZkjsOi50JQOjvDrnxhtkTW8Ju-uvW6d_4KAcVxqq2Q&port=48124",
+      "says": "a state that is too short is refused",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/auth/cli?state=state-confirm-0123&challenge=tooshort&port=48124",
+      "says": "so is a challenge that isn't one",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/auth/cli?state=state-confirm-0123&challenge=BZkjsOi50JQOjvDrnxhtkTW8Ju-uvW6d_4KAcVxqq2Q&port=80",
+      "says": "and a port below 1024",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/auth/cli?state=state-confirm-0123&challenge=BZkjsOi50JQOjvDrnxhtkTW8Ju-uvW6d_4KAcVxqq2Q",
+      "says": "and neither a port nor paste",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/auth/cli?state=state-confirm-0123&challenge=BZkjsOi50JQOjvDrnxhtkTW8Ju-uvW6d_4KAcVxqq2Q&port=48124",
+      "says": "sam is asked to confirm",
+      "expect": {
+        "status": 200
+      },
+      "saveForm": {
+        "f": "/auth/cli"
+      }
+    },
+    {
+      "method": "POST",
+      "as": "sam",
+      "path": "/auth/cli",
+      "headers": {
+        "origin": "http://evil.example",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:f}",
+      "says": "the form from another origin is refused",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/cli",
+      "headers": {
+        "origin": "{host}",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:f}",
+      "says": "and from nobody",
+      "expect": {
+        "status": 401
+      }
+    }
+  ]
+}

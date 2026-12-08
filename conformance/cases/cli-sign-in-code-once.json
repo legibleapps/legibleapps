@@ -1,0 +1,122 @@
+{
+  "id": "cli-sign-in-code-once",
+  "title": "A code works once, and only with its verifier",
+  "requires": [
+    "cli-sign-in/1"
+  ],
+  "steps": [
+    {
+      "as": "sam",
+      "path": "/auth/cli?state=state-once-01234567&challenge=BZkjsOi50JQOjvDrnxhtkTW8Ju-uvW6d_4KAcVxqq2Q&port=48124",
+      "says": "sam is asked to confirm",
+      "expect": {
+        "status": 200
+      },
+      "saveForm": {
+        "f": "/auth/cli"
+      }
+    },
+    {
+      "method": "POST",
+      "as": "sam",
+      "path": "/auth/cli",
+      "headers": {
+        "origin": "{host}",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:f}",
+      "says": "sam confirms: the code goes to the CLI on 127.0.0.1",
+      "expect": {
+        "status": 302,
+        "headerStartsWith": {
+          "location": "http://127.0.0.1:48124/callback?"
+        }
+      },
+      "saveQuery": {
+        "c": "code"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/cli/token",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"code\": \"{var:c}\", \"verifier\": \"cli-verifier-other-0123456789abcdefghijklmnopqrs\"}",
+      "says": "another verifier is refused",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/auth/cli?state=state-once-abcdefgh&challenge=BZkjsOi50JQOjvDrnxhtkTW8Ju-uvW6d_4KAcVxqq2Q&port=48124",
+      "says": "sam is asked to confirm",
+      "expect": {
+        "status": 200
+      },
+      "saveForm": {
+        "g": "/auth/cli"
+      }
+    },
+    {
+      "method": "POST",
+      "as": "sam",
+      "path": "/auth/cli",
+      "headers": {
+        "origin": "{host}",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:g}",
+      "says": "sam confirms: the code goes to the CLI on 127.0.0.1",
+      "expect": {
+        "status": 302,
+        "headerStartsWith": {
+          "location": "http://127.0.0.1:48124/callback?"
+        }
+      },
+      "saveQuery": {
+        "d": "code"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/cli/token",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"code\": \"{var:d}\", \"verifier\": \"cli-verifier-sam-0123456789abcdefghijklmnopqrstuv\"}",
+      "says": "the CLI trades the code with its verifier",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "t": "token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/cli/token",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"code\": \"{var:d}\", \"verifier\": \"cli-verifier-sam-0123456789abcdefghijklmnopqrstuv\"}",
+      "says": "the same code again is refused",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/cli/token",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"code\": \"never-given-0123456789\", \"verifier\": \"cli-verifier-sam-0123456789abcdefghijklmnopqrstuv\"}",
+      "says": "so is a code that was never given",
+      "expect": {
+        "status": 400
+      }
+    }
+  ]
+}

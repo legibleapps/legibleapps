@@ -1,0 +1,72 @@
+{
+  "id": "cli-sign-in-writes",
+  "title": "A write with the token needs no Origin",
+  "requires": [
+    "cli-sign-in/1",
+    "releases/1"
+  ],
+  "steps": [
+    {
+      "as": "sam",
+      "path": "/auth/cli?state=state-writes-012345&challenge=BZkjsOi50JQOjvDrnxhtkTW8Ju-uvW6d_4KAcVxqq2Q&port=48124",
+      "says": "sam is asked to confirm",
+      "expect": {
+        "status": 200
+      },
+      "saveForm": {
+        "f": "/auth/cli"
+      }
+    },
+    {
+      "method": "POST",
+      "as": "sam",
+      "path": "/auth/cli",
+      "headers": {
+        "origin": "{host}",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "{var:f}",
+      "says": "sam confirms: the code goes to the CLI on 127.0.0.1",
+      "expect": {
+        "status": 302,
+        "headerStartsWith": {
+          "location": "http://127.0.0.1:48124/callback?"
+        }
+      },
+      "saveQuery": {
+        "c": "code"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/cli/token",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"code\": \"{var:c}\", \"verifier\": \"cli-verifier-sam-0123456789abcdefghijklmnopqrstuv\"}",
+      "says": "the CLI trades the code with its verifier",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"cli."
+      },
+      "saveJson": {
+        "t": "token",
+        "sub": "user.sub",
+        "tier": "user.tier"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/publishers/cli.example",
+      "headers": {
+        "authorization": "Bearer {var:t}",
+        "content-type": "application/json"
+      },
+      "body": "{\"keys\":[{\"id\":\"k1\",\"publicKey\":\"{publicKey:cli.example/k1}\"}]}",
+      "says": "and writes with it need no Origin",
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}
