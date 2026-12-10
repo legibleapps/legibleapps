@@ -1,5 +1,5 @@
 {
-  "id": "egress-call-checks",
+  "id": "egress-request-checks",
   "title": "A call's path and query are checked before it goes out, and the vendor's cookies don't come back",
   "steps": [
     {
