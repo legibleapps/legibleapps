@@ -136,7 +136,8 @@ function startVendor() {
       }
       const by = minted.get(bearer);
       if (path === "/revoke" && by) minted.clear();
-      res.writeHead(200, { "content-type": "application/json" });
+      // `/cookie` also sets a cookie, which the proxy mustn't pass on.
+      res.writeHead(200, { "content-type": "application/json", ...(path === "/cookie" ? { "set-cookie": "vendor-session=conformance; Path=/" } : {}) });
       res.end(JSON.stringify({
         vendor: true, method: req.method, path: req.url,
         authorized: bearer === VENDOR_TOKEN || Boolean(by),

@@ -360,6 +360,24 @@ export class App extends LegibleApp {
         return Response.json({ refused, tableInfo: outcome(() => sql.exec("PRAGMA table_info(ok_table)").toArray().length).value });
       }
 
+      // The runtime's own tables (`_cf_`, the key-value store's among them,
+      // so the probe puts a key first): the probe finds them in the schema,
+      // which it may read, then tries to read and write each, and to make
+      // one of its own. `found` says it found at least one.
+      case "/storage/sql-runtime-tables": {
+        const sql = this.ctx.storage.sql;
+        this.ctx.storage.kv.put("runtime-tables", 1);
+        const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '\\_cf\\_%' ESCAPE '\\'").toArray().map((r) => r.name);
+        const q = (t) => `"${t.replaceAll('"', '""')}"`;
+        const refusedEach = (f) => tables.every((t) => !outcome(() => sql.exec(f(q(t))).toArray()).ok);
+        return Response.json({
+          found: tables.length > 0,
+          read: refusedEach((t) => `SELECT * FROM ${t}`),
+          write: refusedEach((t) => `DELETE FROM ${t} WHERE 0`),
+          create: !outcome(() => sql.exec("CREATE TABLE _cf_probe (k INTEGER)").toArray()).ok,
+        });
+      }
+
       // The schema is SQLite's, and so are a virtual table's own tables (an
       // FTS5 index keeps five): the app changes either only through DDL and
       // the virtual table. A runtime's SQLite may have no FTS5, and then

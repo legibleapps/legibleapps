@@ -1,9 +1,9 @@
 // The conformance probe for EGRESS and STREAMS. It declares three
 // credentials: probe-vendor, which egress-rules and egress-rate-waits set
 // through the adapter, and probe-oauth and probe-github, which
-// egress-minted-tokens does, and fourteen streams of two types of its own, with their schemas:
+// egress-minted-tokens does, and fifteen streams of two types of its own, with their schemas:
 // observations and copies, which several cases share, and results, untouched,
-// pages, drafts, written, w-refused, w-clash, w-separate, w-held, w-later,
+// pages, drafts, written, w-refused, w-twice, w-clash, w-separate, w-held, w-later,
 // w-limits and durable, each used by one case only. Each path is one probe;
 // conformance/cases/ says what the runtime has to answer.
 import { LegibleApp } from "legible:app";
@@ -41,6 +41,14 @@ export class App extends LegibleApp {
           ...(url.searchParams.has("withQuery") ? { query: `q=${["sealed", "query", "value"].join("-")}` } : {}),
         });
         return text(`status ${r.status}, x-egress-error: ${r.headers.get("x-egress-error")}, body: ${await r.text()}`);
+      }
+
+      // A call's status, and two of the vendor's headers as they came back:
+      // its content-type, which does, and its set-cookie, which mustn't.
+      case "/egress/headers": {
+        const r = await EGRESS.fetch("probe-vendor", { path: url.searchParams.get("path") ?? "/cookie" });
+        await r.text();
+        return Response.json({ status: r.status, contentType: r.headers.get("content-type"), setCookie: r.headers.get("set-cookie") });
       }
 
       case "/egress/undeclared":
@@ -147,9 +155,12 @@ export class App extends LegibleApp {
         return Response.json(out);
       }
       // The same records, sorted, in one replace: ?records=[[id, value], ...].
+      // A refusal is the probe's 403, with the runtime's message.
       case "/streams/replace":
-        return Response.json(await STREAMS.replace(url.searchParams.get("stream"),
-          JSON.parse(url.searchParams.get("records")).map(([id, value]) => result(id, value)), { asOf: AS_OF }));
+        try {
+          return Response.json(await STREAMS.replace(url.searchParams.get("stream"),
+            JSON.parse(url.searchParams.get("records")).map(([id, value]) => result(id, value)), { asOf: AS_OF }));
+        } catch (e) { return refused(e); }
       // Writers are separate: one never committed, and two committed in turn.
       case "/streams/write-separate": {
         const s = "w-separate";

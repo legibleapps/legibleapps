@@ -72,6 +72,12 @@
       "schema": "schemas/example.probe.result/v1.json"
     },
     {
+      "name": "w-twice",
+      "type": "example.probe.result",
+      "version": 1,
+      "schema": "schemas/example.probe.result/v1.json"
+    },
+    {
       "name": "w-separate",
       "type": "example.probe.result",
       "version": 1,
