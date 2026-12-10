@@ -1,0 +1,21 @@
+{
+  "id": "storage-sql-runtime-tables",
+  "title": "An app's SQL can neither read nor write the runtime's _cf_ tables",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "path": "/storage/sql-runtime-tables",
+      "says": "the key-value store's table is in the schema, and reading it, writing it and making another are each refused",
+      "expect": {
+        "status": 200,
+        "json": {
+          "found": true,
+          "read": true,
+          "write": true,
+          "create": true
+        }
+      }
+    }
+  ]
+}

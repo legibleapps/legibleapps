@@ -1,0 +1,33 @@
+{
+  "id": "streams-id-once-per-set",
+  "title": "A set never carries one id twice, whether replaced or written",
+  "steps": [
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/replace?stream=w-twice&records=%5B%5B%22tw-a%22%2C1%5D%2C%5B%22tw-a%22%2C2%5D%5D",
+      "says": "replace refuses a set with an id twice (w-twice, which only this case uses)",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "duplicate id tw-a"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/streams/write?stream=w-twice&parts=%5B%5B%5B%22tw-b%22%2C1%5D%2C%5B%22tw-b%22%2C2%5D%5D%5D",
+      "says": "so does a writer's append that carries one twice; nothing is published",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "duplicate id tw-b",
+        "json": {
+          "status": {
+            "asOf": null,
+            "count": null,
+            "held": null
+          }
+        }
+      }
+    }
+  ]
+}

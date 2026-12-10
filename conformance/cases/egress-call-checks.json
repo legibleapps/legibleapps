@@ -1,0 +1,138 @@
+{
+  "id": "egress-call-checks",
+  "title": "A call's path and query are checked before it goes out, and the vendor's cookies don't come back",
+  "steps": [
+    {
+      "action": "setCredential",
+      "credential": {
+        "name": "probe-vendor",
+        "host": "vendor.test",
+        "auth": "bearer",
+        "allow": [
+          "GET /files/{name}",
+          "GET /allowed",
+          "GET /cookie"
+        ],
+        "rate": "100/hour",
+        "apps": [
+          "probe-egress"
+        ]
+      },
+      "says": "a signer sets probe-vendor: a file by name, /allowed and /cookie"
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/files/a.txt",
+      "says": "a name with a dot in it is a file's",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200, x-egress-error: null"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/files/..",
+      "says": "a .. segment is refused, though {name} allows dots",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: "
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/files/.",
+      "says": "so is a . segment",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: "
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/files/%252e%252e",
+      "says": "and an encoded one",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: "
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/files/a%252Fb",
+      "says": "an encoded / is refused",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: "
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/files/a%5Cb",
+      "says": "so is a backslash",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: "
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=//allowed",
+      "says": "and //",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: "
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed%3Fx%3D1",
+      "says": "a path with a query in it is refused",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: "
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed&query=x%3D1",
+      "says": "a query given as the query goes out",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 200, x-egress-error: null"
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/call?path=/allowed&query=_method%3DDELETE",
+      "says": "but not one that carries _method",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "status 403, x-egress-error: "
+      }
+    },
+    {
+      "app": "probe-egress",
+      "as": "alice",
+      "path": "/egress/headers?path=/cookie",
+      "says": "the vendor's answer comes back without its set-cookie",
+      "expect": {
+        "status": 200,
+        "json": {
+          "status": 200,
+          "contentType": "application/json",
+          "setCookie": null
+        }
+      }
+    }
+  ]
+}
