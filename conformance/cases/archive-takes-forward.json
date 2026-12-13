@@ -1,0 +1,250 @@
+{
+  "id": "archive-takes-forward",
+  "title": "A change of takes applies from then on; a backfill files what it now picks",
+  "steps": [
+    {
+      "as": "sam",
+      "path": "/api/journal?limit=1",
+      "says": "where the journal stands",
+      "saveJson": {
+        "n": "newest"
+      },
+      "expect": {
+        "status": 200,
+        "journal": true
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"at-early\",\"fields\":{\"note\":\"archive-forward\"}}]}",
+      "says": "a record written before any folder takes it",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "id": "id"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/history?after={var:n}",
+      "says": "it is in the own history",
+      "retrySeconds": 60,
+      "expect": {
+        "status": 200,
+        "journal": {
+          "after": "{var:n}"
+        },
+        "entries": [
+          {
+            "id": "{var:id}-probe"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Forward\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-forward\\\"\"]}]}",
+      "says": "sam makes a folder, Forward",
+      "saveJson": {
+        "f": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/entries",
+      "says": "a new folder doesn't take what came before it",
+      "expect": {
+        "status": 200,
+        "entriesAbsent": [
+          {
+            "key": "at-early"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/backfill",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"preview\":true}",
+      "says": "a preview lists at-early",
+      "expect": {
+        "status": 200,
+        "entries": [
+          {
+            "key": "at-early"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/entries",
+      "says": "and files nothing",
+      "expect": {
+        "status": 200,
+        "entriesAbsent": [
+          {
+            "key": "at-early"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/backfill",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"preview\":false}",
+      "says": "the backfill files it",
+      "expect": {
+        "status": 200,
+        "entries": [
+          {
+            "key": "at-early"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/entries",
+      "says": "now the folder holds it, with its signed entry",
+      "expect": {
+        "status": 200,
+        "filed": true,
+        "entries": [
+          {
+            "key": "at-early",
+            "entry": {
+              "id": "{var:id}-probe"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "PUT",
+      "path": "/api/folders/{var:f}/takes",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"takes\":[]}",
+      "says": "sam removes the filter",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/entries",
+      "says": "what the folder holds stays",
+      "expect": {
+        "status": 200,
+        "entries": [
+          {
+            "key": "at-early"
+          }
+        ]
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/api/journal?limit=1",
+      "says": "where the journal stands now",
+      "saveJson": {
+        "n": "newest"
+      },
+      "expect": {
+        "status": 200,
+        "journal": true
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"at-late\",\"fields\":{\"note\":\"archive-forward\"}}]}",
+      "says": "a record the old filter would have taken",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "late": "id"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/history?after={var:n}",
+      "says": "it is in the own history",
+      "retrySeconds": 60,
+      "expect": {
+        "status": 200,
+        "journal": {
+          "after": "{var:n}"
+        },
+        "entries": [
+          {
+            "id": "{var:late}-probe"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/entries",
+      "says": "the folder takes nothing new",
+      "expect": {
+        "status": 200,
+        "entriesAbsent": [
+          {
+            "key": "at-late"
+          }
+        ]
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

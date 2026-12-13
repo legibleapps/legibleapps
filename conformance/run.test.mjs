@@ -18,7 +18,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { generateKey } from "@legiblerecords/legible";
+import { Bundle, generateKey } from "@legiblerecords/legible";
 import { buildApp } from "../cli/build.mjs";
 import { deployBody, sendDeploy } from "../cli/deploy.mjs";
 import { packRelease } from "../cli/release.mjs";
@@ -676,6 +676,21 @@ function matchesEntry(actual, want, fillText) {
   }
   return matches(actual, want, fillText);
 }
+// An intent's sig: by a key in the host's key set, the host's hostname its
+// publisher, under the intent context, over its canonical line without sig
+// and without any op's body (Legible Records § Signing).
+function checkIntentSig(e, keys, hostname, shown) {
+  const { sig, ...unsigned } = e;
+  assert.ok(sig && Object.hasOwn(ALGS, sig.alg) && typeof sig.signature === "string", `${shown} has an ml-dsa-65 or ed25519 sig`);
+  assert.equal(sig.publisher, hostname, `${shown}'s publisher is the host's hostname`);
+  const key = keys.find((k) => k.id === sig.key);
+  assert.ok(key, `${shown}'s key ${sig.key} is in the host's key set`);
+  assert.ok(Array.isArray(e.ops), `${shown} has ops`);
+  const line = specCanonical({ ...unsigned, ops: e.ops.map(({ body, ...op }) => op) });
+  assert.ok(verifiesWith(key, sig.alg, `legible-records/v1 intent\n${line}`, sig.signature), `${shown}'s sig verifies`);
+  assert.ok(!verifiesWith(key, sig.alg, `legible-records/v1 manifest\n${line}`, sig.signature), `${shown}'s sig is under the intent context`);
+}
+
 async function verifyJournal(res, want, app, vars, at) {
   const page = JSON.parse(res.body);
   const { entries, bodies, oldest, newest, generation } = page;
@@ -749,15 +764,7 @@ async function verifyJournal(res, want, app, vars, at) {
       assert.equal(record.id, op.record.key, `${where}'s body is the record of the op's key`);
       assert.equal(contentHash(record), op.record.sha256, `${where}'s body's content hash is the op's`);
     }
-    // Its signature, under the intent context, over its signed line.
-    const { sig, ...unsigned } = e;
-    assert.ok(sig && Object.hasOwn(ALGS, sig.alg) && typeof sig.signature === "string", `${at}: ${shown} has an ml-dsa-65 or ed25519 sig`);
-    assert.equal(sig.publisher, hostname, `${at}: ${shown}'s publisher is the host's hostname`);
-    const key = keys.find((k) => k.id === sig.key);
-    assert.ok(key, `${at}: ${shown}'s key ${sig.key} is in the host's key set`);
-    const line = specCanonical({ ...unsigned, ops: e.ops.map(({ body, ...op }) => op) });
-    assert.ok(verifiesWith(key, sig.alg, `legible-records/v1 intent\n${line}`, sig.signature), `${at}: ${shown}'s sig verifies`);
-    assert.ok(!verifiesWith(key, sig.alg, `legible-records/v1 manifest\n${line}`, sig.signature), `${at}: ${shown}'s sig is under the intent context`);
+    checkIntentSig(e, keys, hostname, `${at}: ${shown}`);
     seen.set(seq, hash);
   }
   if (want.newest !== undefined) assert.equal(String(newest), fill(String(want.newest), app, vars), `${at}: newest`);
@@ -767,6 +774,87 @@ async function verifyJournal(res, want, app, vars, at) {
     for (const [i, w] of want.entries.entries()) {
       assert.ok(matchesEntry(entries[i], w, fillText), `${at}: entry ${i} on the page has ${JSON.stringify(w)}: ${JSON.stringify(entries[i])}`);
     }
+  }
+}
+
+// filed (runtime profile archive/1): each item of a folder's page is one
+// record filed with the entry it came in. The entry is signed by the host
+// under the intent context and carries no op's body; one of its puts is the
+// item's type, key and content hash; and the item's body is that record's
+// canonical line and a newline, its content hash the item's.
+async function verifyFiled(res, at) {
+  const items = JSON.parse(res.body).entries;
+  assert.ok(Array.isArray(items), `${at}: the body has a list of entries`);
+  const hostname = new URL(runtime.url(null)).hostname;
+  const keys = items.length ? await hostKeys(at) : [];
+  for (const [i, item] of items.entries()) {
+    const shown = `${at}: item ${i} (${item.type} ${item.key})`;
+    const e = item.entry;
+    assert.ok(e && typeof e === "object" && e.$type === "org.legiblerecords.intent", `${shown} carries its entry`);
+    assert.equal(item.seq, e.log?.seq, `${shown}'s seq is its entry's`);
+    assert.ok(e.ops.every((op) => op.body === undefined), `${shown}'s entry carries no op's body`);
+    checkIntentSig(e, keys, hostname, `${shown}'s entry`);
+    assert.ok(e.ops.some((op) => op.op === "put" && op.record?.type === item.type && op.record?.key === item.key && op.record?.sha256 === item.sha256),
+      `${shown} is one of its entry's puts`);
+    assert.equal(typeof item.body, "string", `${shown} has its body`);
+    const record = JSON.parse(item.body);
+    assert.equal(item.body, `${specCanonical(record)}\n`, `${shown}'s body is the record's canonical line and a newline`);
+    assert.ok(record.$type === item.type && record.id === item.key, `${shown}'s body is that record`);
+    assert.equal(contentHash(record), item.sha256, `${shown}'s body's content hash is the item's`);
+  }
+}
+
+// bundle (runtime profile archive/1): the body is an export, a Legible
+// Records bundle signed by a key in the archive's key set, its publisher the
+// archive's hostname, sound as the spec checks one; its record set
+// records/intent.ndjson holds intents each signed by the host, and each body
+// an op points at is in the bundle, its bytes' SHA-256 the attachment's and
+// its content hash the op's. want: true, or { intents, intentsAbsent, bodies,
+// bodiesAbsent }: intents matched as `entries` matches; bodies, record keys
+// whose put carries a body, and bodiesAbsent, keys named whose put carries
+// none.
+async function verifyBundle(res, want, app, vars, at) {
+  assert.ok(res.bytes, `${at}: the adapter gives the export's bytes (request's bytes, conformance/README.md § An adapter)`);
+  const bundle = Bundle.open(new Uint8Array(res.bytes));
+  const archive = runtime.url("archive");
+  const set = await runtime.request(`${archive}/.well-known/legible-records/keys.json`, { method: "GET", headers: {} });
+  assert.equal(set.status, 200, `${at}: the archive's key set`);
+  const keySet = set.bytes ? new Uint8Array(set.bytes) : new TextEncoder().encode(set.body);
+  const signed = bundle.verifySignature({ keySets: [keySet], expectedPublisher: new URL(archive).hostname });
+  assert.equal(signed.status, "verified", `${at}: the export is signed by the archive's key set`);
+  const { problems } = bundle.verify([]);
+  assert.deepEqual(problems, [], `${at}: the export is a sound bundle`);
+  const file = bundle.file("records/intent.ndjson");
+  const intents = file ? new TextDecoder().decode(file).split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const ids = intents.map((x) => x.id);
+  assert.deepEqual(ids, [...ids].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))), `${at}: the intents are sorted by id`);
+  const hostname = new URL(runtime.url(null)).hostname;
+  const keys = intents.length ? await hostKeys(at) : [];
+  const withBody = new Set();
+  const named = new Set();
+  for (const e of intents) {
+    const shown = `${at}: intent ${e.id}`;
+    checkIntentSig(e, keys, hostname, shown);
+    for (const op of e.ops) {
+      if (op.op !== "put") continue;
+      named.add(op.record.key);
+      if (op.body === undefined) continue;
+      const bytes = bundle.file(`files/${op.body.sha256}`);
+      assert.ok(bytes, `${shown}: the body of ${op.record.key} is in the bundle`);
+      assert.equal(createHash("sha256").update(bytes).digest("hex"), op.body.sha256, `${shown}: ${op.record.key}'s body has its attachment's SHA-256`);
+      const record = JSON.parse(new TextDecoder().decode(bytes));
+      assert.equal(contentHash(record), op.record.sha256, `${shown}: ${op.record.key}'s body's content hash is the op's`);
+      withBody.add(op.record.key);
+    }
+  }
+  if (want === true) return;
+  const fillText = (t) => fill(t, app, vars);
+  for (const w of want.intents ?? []) assert.ok(intents.some((x) => matches(x, w, fillText)), `${at}: no intent in the export has ${JSON.stringify(w)}`);
+  for (const w of want.intentsAbsent ?? []) assert.ok(!intents.some((x) => matches(x, w, fillText)), `${at}: an intent in the export has ${JSON.stringify(w)}`);
+  for (const k of want.bodies ?? []) assert.ok(withBody.has(fillText(k)), `${at}: the export holds no body of ${k}`);
+  for (const k of want.bodiesAbsent ?? []) {
+    assert.ok(named.has(fillText(k)), `${at}: the export names no put of ${k}`);
+    assert.ok(!withBody.has(fillText(k)), `${at}: the export holds ${k}'s body`);
   }
 }
 
@@ -997,6 +1085,8 @@ async function runStep(step, n, vars, running) {
       if (step.expect?.recordsVerified) await verifyRecords(res, at);
       if (step.expect?.signedRecord) await verifySignedRecord(res, step.expect.signedRecord, at);
       if (step.expect?.journal) await verifyJournal(res, step.expect.journal === true ? {} : step.expect.journal, app, vars, at);
+      if (step.expect?.filed) await verifyFiled(res, at);
+      if (step.expect?.bundle) await verifyBundle(res, step.expect.bundle, app, vars, at);
       if (step.saveBodyAs) vars[step.saveBodyAs] = res.body;
       // saveJson: { "<name>": "<key>" }, that key's value as text: a
       // top-level key, or a path of keys and list indexes joined by dots

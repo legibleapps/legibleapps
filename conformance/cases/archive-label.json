@@ -1,0 +1,10 @@
+{
+  "id": "archive-label",
+  "title": "A deploy refuses the app id archive, the archive's hostname",
+  "requires": ["archive/1"],
+  "steps": [
+    { "action": "install", "appDir": "probe-files", "id": "archive", "version": 1,
+      "says": "an app with the id archive is refused, saying why",
+      "expect": { "installed": false, "messageIncludes": "id archive is taken" } }
+  ]
+}

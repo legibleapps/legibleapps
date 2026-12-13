@@ -1,0 +1,169 @@
+{
+  "id": "archive-filing",
+  "title": "A folder files the records its takes picks, with their signed entries, and lists what it can't decide",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Filing\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-filing\\\"\"]}]}",
+      "says": "sam makes a folder, Filing",
+      "saveJson": {
+        "f": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/api/journal?limit=1",
+      "says": "where the journal stands",
+      "saveJson": {
+        "n": "newest"
+      },
+      "expect": {
+        "status": 200,
+        "journal": true
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"af-in\",\"fields\":{\"note\":\"archive-filing\"}},{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"af-out\",\"fields\":{\"note\":\"something else\"}}]}",
+      "says": "one intent: a record the folder takes, and one it doesn't",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "id": "id"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"af-unknown\",\"fields\":{}}]}",
+      "says": "a record with no note, which the filter can't decide",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "unknown": "id"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/history?after={var:n}",
+      "says": "both intents are in the own history",
+      "retrySeconds": 60,
+      "expect": {
+        "status": 200,
+        "journal": {
+          "after": "{var:n}"
+        },
+        "entries": [
+          {
+            "id": "{var:unknown}-probe"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/entries",
+      "says": "the folder holds af-in, with its signed entry, and not af-out",
+      "expect": {
+        "status": 200,
+        "filed": true,
+        "entries": [
+          {
+            "key": "af-in",
+            "type": "example.probe.note",
+            "entry": {
+              "id": "{var:id}-probe"
+            }
+          }
+        ],
+        "entriesAbsent": [
+          {
+            "key": "af-out"
+          },
+          {
+            "key": "af-unknown"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/undecided",
+      "says": "af-unknown is listed as undecided",
+      "expect": {
+        "status": 200,
+        "entries": [
+          {
+            "key": "af-unknown"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/export",
+      "says": "the export holds af-in's body, not af-out's",
+      "expect": {
+        "status": 200,
+        "bundle": {
+          "intents": [
+            {
+              "id": "{var:id}-probe"
+            }
+          ],
+          "bodies": [
+            "af-in"
+          ],
+          "bodiesAbsent": [
+            "af-out"
+          ]
+        }
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Bad\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note ==== x\"]}]}",
+      "says": "a filter that isn't one is refused",
+      "expect": {
+        "status": 400
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

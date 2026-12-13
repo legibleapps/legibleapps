@@ -1,0 +1,155 @@
+{
+  "id": "archive-search",
+  "title": "Search finds a folder's items by their words, including one filed after an earlier search",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Search\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-search\\\"\"]}]}",
+      "says": "sam makes a folder, Search",
+      "saveJson": {
+        "f": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/api/journal?limit=1",
+      "says": "where the journal stands",
+      "saveJson": {
+        "n": "newest"
+      },
+      "expect": {
+        "status": 200,
+        "journal": true
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ase-one\",\"fields\":{\"note\":\"archive-search\"}}]}",
+      "says": "a record the folder takes",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "id": "id"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ase-other\",\"fields\":{\"note\":\"archive-search-elsewhere\"}}]}",
+      "says": "one it doesn't, with a word of its own",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "other": "id"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/history?after={var:n}",
+      "says": "both are in the own history",
+      "retrySeconds": 60,
+      "expect": {
+        "status": 200,
+        "journal": {
+          "after": "{var:n}"
+        },
+        "entries": [
+          {
+            "id": "{var:other}-probe"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/search?q=archive-search",
+      "says": "search finds the filed one",
+      "expect": {
+        "status": 200,
+        "entries": [
+          {
+            "key": "ase-one"
+          }
+        ],
+        "entriesAbsent": [
+          {
+            "key": "ase-other"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/search?q=archive-search-elsewhere",
+      "says": "and not the words of what the folder doesn't hold",
+      "expect": {
+        "status": 200,
+        "entriesCount": 0
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ase-two\",\"fields\":{\"note\":\"archive-search\"}}]}",
+      "says": "another record the folder takes, after the search",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "two": "id"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/search?q=archive-search",
+      "says": "search finds it too, once it is filed",
+      "retrySeconds": 60,
+      "expect": {
+        "status": 200,
+        "entries": [
+          {
+            "key": "ase-one"
+          },
+          {
+            "key": "ase-two"
+          }
+        ]
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

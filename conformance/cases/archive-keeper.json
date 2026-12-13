@@ -1,0 +1,197 @@
+{
+  "id": "archive-keeper",
+  "title": "A keeper runs a folder but can't hold or close it; a locked folder files nothing more",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Keeper\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-keeper\\\"\"]}]}",
+      "says": "sam makes a folder, Keeper",
+      "saveJson": {
+        "f": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/me",
+      "says": "Alice's subject",
+      "saveJson": {
+        "alice": "subject.id"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"keeper\"}",
+      "says": "sam makes alice a keeper",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "method": "PUT",
+      "path": "/api/folders/{var:f}/takes",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-keeper\\\"\"]}]}",
+      "says": "a keeper changes takes",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/hold",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"on\":true}",
+      "says": "but can't set a hold",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "method": "DELETE",
+      "path": "/api/folders/{var:f}",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "nor close it",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/lock",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{}",
+      "says": "she locks it",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:f}",
+      "says": "it is locked",
+      "expect": {
+        "status": 200,
+        "json": {
+          "locked": true
+        }
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/api/journal?limit=1",
+      "says": "where the journal stands",
+      "saveJson": {
+        "n": "newest"
+      },
+      "expect": {
+        "status": 200,
+        "journal": true
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ak-late\",\"fields\":{\"note\":\"archive-keeper\"}}]}",
+      "says": "a record the folder's takes picks",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "id": "id"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/history?after={var:n}",
+      "says": "it is in the own history",
+      "retrySeconds": 60,
+      "expect": {
+        "status": 200,
+        "journal": {
+          "after": "{var:n}"
+        },
+        "entries": [
+          {
+            "id": "{var:id}-probe"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/entries",
+      "says": "the locked folder didn't file it",
+      "expect": {
+        "status": 200,
+        "entriesAbsent": [
+          {
+            "key": "ak-late"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}",
+      "says": "and it stays locked",
+      "expect": {
+        "status": 200,
+        "json": {
+          "locked": true
+        }
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

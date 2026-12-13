@@ -1,0 +1,195 @@
+{
+  "id": "archive-separate",
+  "title": "Two folders never show each other's items",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Left\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-left\\\"\"]}]}",
+      "says": "sam makes a folder, Left",
+      "saveJson": {
+        "left": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Right\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-right\\\"\"]}]}",
+      "says": "sam makes a folder, Right",
+      "saveJson": {
+        "right": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/me",
+      "says": "Alice's subject",
+      "saveJson": {
+        "alice": "subject.id"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:left}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"reader\"}",
+      "says": "alice reads Left only",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/api/journal?limit=1",
+      "says": "where the journal stands",
+      "saveJson": {
+        "n": "newest"
+      },
+      "expect": {
+        "status": 200,
+        "journal": true
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"as-left\",\"fields\":{\"note\":\"archive-left\"}},{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"as-right\",\"fields\":{\"note\":\"archive-right\"}}]}",
+      "says": "one intent with a record for each",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "id": "id"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/history?after={var:n}",
+      "says": "it is in the own history",
+      "retrySeconds": 60,
+      "expect": {
+        "status": 200,
+        "journal": {
+          "after": "{var:n}"
+        },
+        "entries": [
+          {
+            "id": "{var:id}-probe"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:left}/entries",
+      "says": "Left holds its own",
+      "expect": {
+        "status": 200,
+        "filed": true,
+        "entries": [
+          {
+            "key": "as-left"
+          }
+        ],
+        "entriesAbsent": [
+          {
+            "key": "as-right"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:right}/entries",
+      "says": "Right holds its own",
+      "expect": {
+        "status": 200,
+        "filed": true,
+        "entries": [
+          {
+            "key": "as-right"
+          }
+        ],
+        "entriesAbsent": [
+          {
+            "key": "as-left"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:left}/search?q=archive-right",
+      "says": "Left's search doesn't find Right's words",
+      "expect": {
+        "status": 200,
+        "entriesCount": 0
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:right}/entries",
+      "says": "alice, in Left, can't read Right",
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:left}/export",
+      "says": "Left's export holds no body of Right's",
+      "expect": {
+        "status": 200,
+        "bundle": {
+          "bodies": [
+            "as-left"
+          ],
+          "bodiesAbsent": [
+            "as-right"
+          ]
+        }
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

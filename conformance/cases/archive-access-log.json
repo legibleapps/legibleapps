@@ -1,0 +1,52 @@
+{
+  "id": "archive-access-log",
+  "title": "An export from the archive is an export entry in the host's access log",
+  "requires": [
+    "archive/1",
+    "access-log/1"
+  ],
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Access log\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-access-log\\\"\"]}]}",
+      "says": "sam makes a folder, Access log",
+      "saveJson": {
+        "f": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/export",
+      "says": "sam exports the folder",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/api/access-log?kind=export&since=10m&limit=1000",
+      "says": "the host's access log has the export",
+      "retrySeconds": 30,
+      "expect": {
+        "status": 200,
+        "entries": [
+          {
+            "kind": "export",
+            "path": "/api/folders/{var:f}/export"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "archive-session-own",
+  "title": "The archive opens only with its own session from the host",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "sessionAt": "probe",
+      "path": "/api/me",
+      "says": "sam's session at probe doesn't open the archive",
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/me",
+      "says": "his session at the archive does",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "sam",
+      "sessionAt": "archive",
+      "path": "/whoami",
+      "says": "and the archive's session doesn't open probe: sent to sign in",
+      "expect": {
+        "status": 302
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

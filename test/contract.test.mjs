@@ -160,8 +160,19 @@ test("every case is well formed", () => {
         const j = s.expect.journal;
         assert.ok(j && typeof j === "object" && Object.keys(j).every((k) => ["after", "newest", "entries"].includes(k)), `${f}: journal is true or { after, newest, entries }`);
         if (j.entries !== undefined) assert.ok(Array.isArray(j.entries), `${f}: journal.entries is a list`);
-        assert.ok((c.requires ?? []).includes("journal/1"), `${f}: a journal expectation is journal/1's`);
+        assert.ok((c.requires ?? []).some((r) => ["journal/1", "archive/1"].includes(r)), `${f}: a journal expectation is journal/1's or archive/1's`);
       }
+      // filed: true, and bundle: true or { intents, intentsAbsent, bodies, bodiesAbsent } (archive/1).
+      if (s.expect.filed !== undefined) {
+        assert.equal(s.expect.filed, true, `${f}: filed is true`);
+        assert.ok((c.requires ?? []).includes("archive/1"), `${f}: a filed expectation is archive/1's`);
+      }
+      if (s.expect.bundle !== undefined && s.expect.bundle !== true) {
+        const b = s.expect.bundle;
+        assert.ok(b && typeof b === "object" && Object.keys(b).every((k) => ["intents", "intentsAbsent", "bodies", "bodiesAbsent"].includes(k)), `${f}: bundle is true or { intents, intentsAbsent, bodies, bodiesAbsent }`);
+        for (const k of Object.keys(b)) assert.ok(Array.isArray(b[k]), `${f}: bundle.${k} is a list`);
+      }
+      if (s.expect.bundle !== undefined) assert.ok((c.requires ?? []).includes("archive/1"), `${f}: a bundle expectation is archive/1's`);
       // priorSession: the session a person had before a sign-out the case made.
       if (s.priorSession !== undefined) {
         assert.ok(s.as, `${f}: priorSession is somebody's (as)`);
