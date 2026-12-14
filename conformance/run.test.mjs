@@ -36,6 +36,9 @@ const PEOPLE = {
   // A guest no case signs in, named for no app: the archive never sees gus,
   // so can't tell him from one (archive/1).
   gus: { sub: "gus", name: "Gus", tier: "staff", guest: true, apps: [] },
+  // A member, not a guest, from outside the organization: no identity from
+  // its identity provider (guests/1, archive/1).
+  otto: { sub: "otto", name: "Otto", tier: "staff", outside: true },
 };
 // The secrets a case's credential carries; only the mock vendor checks them.
 // A bearer credential has VENDOR_TOKEN; an OAuth client credential

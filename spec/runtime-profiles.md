@@ -319,8 +319,8 @@ The host keeps its own history past the journal's window, and files what
 it keeps into folders, each readable only by the people named in it: a
 promise to the organization whose work is on the host, and to the people it
 shares a folder with, such as an auditor. Claimed only with `journal/1`
-and `guests/1`: the archive reads the journal, and keeps guests from
-running folders.
+and `guests/1`: the archive reads the journal, and keeps people from
+outside the organization from running folders.
 
 The archive is a service of the host's, not an app: it has its own
 hostname, the label `archive` (a deploy refuses an app with that id:
@@ -366,12 +366,16 @@ the id the host's, for the person, as its sign-in names them. This profile
 doesn't fix the id's form, nor how a signer finds a person's, which follow
 the host's sign-in.
 
-A **guest** is as `guests/1` has it: a person the host signs in as one,
-which the host tells the archive each time they sign in to it. A guest is
-never a keeper: making one a keeper is `400`, and a guest who holds
-`keeper` acts as a `contributor`. Only a signer adds a guest to a folder; a keeper who
-isn't a signer gets `403`, and the same for a person the archive hasn't
-seen sign in, whom it can't yet tell from a guest.
+A person from **outside** the organization is as `guests/1` has it: one
+with no identity from the organization's identity provider, every guest
+among them, which the host tells the archive each time they sign in to
+it. Nobody from outside is a keeper, whether a guest or not, a signer
+or not: making one a keeper is `400`, and one who holds `keeper` acts as a
+`contributor`. Only a signer adds someone from outside to a folder; a
+keeper who isn't a signer gets `403`, and the same for a person the
+archive hasn't seen sign in, whom it can't yet tell from one. A signer
+from outside, such as the organization's consultant, does what a signer
+may in every folder, as any signer does, without being its keeper.
 
 ### The own history
 
@@ -414,7 +418,7 @@ Where the table says a keeper, a signer may too; where it says its
 members, a signer may too. Anyone else gets `403` from a folder they are a
 member of, and `404` from one they aren't. A request the archive can't
 read, such as an unknown `role` or a filter that isn't one, is `400`, as is
-making a guest a keeper (§ Signing in).
+making someone from outside a keeper (§ Signing in).
 
 **An item** is one record filed, with the entry it came in:
 `{ seq, type, key, sha256, entry, body }`: the entry's `seq`, the record's
@@ -467,7 +471,7 @@ bodies.
 | An entry the archive missed (the journal expired before it read it, a restore, a rewrite) is shown to signers as a gap, by number | *not yet a case* |
 | Each object is encrypted with a key of its own, wrapped by each folder's key that holds it and by the own history's; a folder's key is opened only for its members' requests, and a closed folder's is deleted | *by review* |
 | No search index is written in clear: none is in the archive's storage or its off-node copy | *by review* |
-| A guest is never a keeper; only a signer adds one to a folder | [archive-guest](../conformance/cases/archive-guest.json) |
+| Nobody from outside the organization, a guest or not, is a keeper; only a signer adds one to a folder | [archive-guest](../conformance/cases/archive-guest.json), [archive-outside](../conformance/cases/archive-outside.json) |
 | The archive fetches the organization's key set as served, at least daily and after each `keys.publish` intent, and shows signers a key or recipient that no `keys.publish` published | *not yet a case* |
 
 The cases write through the probe app, as `journal/1`'s do, and read the
@@ -1104,7 +1108,7 @@ so an app keeps no rule about guests and runs the same on a host that
 doesn't claim this profile.
 
 It needs the adapter's `session(person, app)` to sign in a person given
-as a guest (conformance/README.md, § An adapter).
+as a guest, or as from outside (conformance/README.md, § An adapter).
 
 ### Parameters
 
