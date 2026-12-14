@@ -652,11 +652,14 @@ async function verifySignedRecord(res, name, at) {
 // any entry an earlier step of the case read; its sig verifies under the
 // intent context by a key in the host's key set; and each put's body is the
 // record as kept, its bytes' SHA-256 its attachment's and its content hash
-// the op's. want: true, or { after, newest, entries }: after, the seq the
+// the op's. Each entry's files, in the page's files by its seq, are hashes
+// that a member sha256 in one of its bodies names. want: true, or
+// { after, newest, entries, files }: after, the seq the
 // page's first entry follows, and newest, the page's newest (each a number,
 // or text with placeholders filled); entries, one object per entry on the
 // page, in order, each matched as `entries` matches, except that null means
-// the member is absent.
+// the member is absent; files, one list per entry on the page, in order, of
+// the SHA-256s of its files (empty for none).
 const JOURNAL = Symbol("journal");
 const sha256Hex = (text) => createHash("sha256").update(text, "utf8").digest("hex");
 // A record's or an entry's content hash: its canonical line without
@@ -694,6 +697,12 @@ function checkIntentSig(e, keys, hostname, shown) {
 async function verifyJournal(res, want, app, vars, at) {
   const page = JSON.parse(res.body);
   const { entries, bodies, oldest, newest, generation } = page;
+  const files = page.files ?? {};
+  assert.ok(files && typeof files === "object" && !Array.isArray(files), `${at}: the page's files, if any, are lists by seq`);
+  for (const [seq, list] of Object.entries(files)) {
+    assert.ok(entries.some((e) => String(e.log?.seq) === seq), `${at}: files are listed for ${seq}, which isn't an entry on the page`);
+    assert.ok(Array.isArray(list) && list.every((h) => HEX64.test(h)), `${at}: entry ${seq}'s files are SHA-256s`);
+  }
   assert.ok(Array.isArray(entries), `${at}: the journal's page has a list of entries`);
   assert.ok(bodies && typeof bodies === "object" && !Array.isArray(bodies), `${at}: the page has bodies by SHA-256`);
   assert.ok(Number.isInteger(newest) && newest >= 0, `${at}: newest is a whole number, not ${JSON.stringify(newest)}`);
@@ -764,6 +773,14 @@ async function verifyJournal(res, want, app, vars, at) {
       assert.equal(record.id, op.record.key, `${where}'s body is the record of the op's key`);
       assert.equal(contentHash(record), op.record.sha256, `${where}'s body's content hash is the op's`);
     }
+    // Its files, each named by one of its puts' bodies.
+    const named = new Set();
+    const collect = (v) => {
+      if (Array.isArray(v)) v.forEach(collect);
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) k === "sha256" && typeof x === "string" ? named.add(x) : collect(x);
+    };
+    for (const op of e.ops) if (op.op === "put") collect(JSON.parse(bodies[op.body.sha256]));
+    for (const h of files[String(seq)] ?? []) assert.ok(named.has(h), `${at}: ${shown}'s file ${h} is named by none of its bodies`);
     checkIntentSig(e, keys, hostname, `${at}: ${shown}`);
     seen.set(seq, hash);
   }
@@ -773,6 +790,12 @@ async function verifyJournal(res, want, app, vars, at) {
     assert.equal(entries.length, want.entries.length, `${at}: the page has ${want.entries.length} entries, not ${entries.length}`);
     for (const [i, w] of want.entries.entries()) {
       assert.ok(matchesEntry(entries[i], w, fillText), `${at}: entry ${i} on the page has ${JSON.stringify(w)}: ${JSON.stringify(entries[i])}`);
+    }
+  }
+  if (want.files !== undefined) {
+    assert.equal(entries.length, want.files.length, `${at}: files are expected for ${want.files.length} entries, the page has ${entries.length}`);
+    for (const [i, w] of want.files.entries()) {
+      assert.deepEqual(files[String(entries[i].log.seq)] ?? [], w.map((h) => fill(h, app, vars)), `${at}: entry ${i}'s files`);
     }
   }
 }

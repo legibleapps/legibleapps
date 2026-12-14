@@ -207,6 +207,12 @@ Each put's **body** is the record as kept: its canonical line and `\n`,
 whose content hash is the op's `sha256`. The entry is signed and chained
 without it, and served with it (§ Reading the journal).
 
+An intent's **files** (app contract § Intents, Files) are kept with its
+entry, by SHA-256. The entry names none of them: each is named by a record
+one of its puts wrote, so the put's content hash, which the entry signs,
+covers the file. The entry is served with the list of its files, and each
+file on its own (§ Reading the journal).
+
 `generation` stays the same across a restart and a crash. It may change
 only when the host is rebuilt from an off-node copy ([`node-loss/1`](#node-loss1)),
 as Legible Records § The log says a producer's does when it restores its
@@ -215,7 +221,7 @@ log; the numbering then goes on from the entry restored.
 ### Retention
 
 An entry is readable for at least `retentionDays` after it was written,
-and the bodies of its puts with it. A runtime may delete it after that,
+and the bodies of its puts and its files with it. A runtime may delete it after that,
 oldest first, never one in the middle. Its number is never given again:
 `seq` keeps counting when every entry has gone, so a reader that comes
 back too late sees by number exactly what it missed. Nobody's reading, or
@@ -224,12 +230,13 @@ not reading, keeps an entry longer or deletes it sooner.
 ### Reading the journal
 
 `GET /api/journal` on the host's own hostname. It answers
-`{ "entries": [...], "bodies": {...}, "oldest": <seq or null>, "newest": <seq>, "generation": "<generation>" }`:
+`{ "entries": [...], "bodies": {...}, "files": {...}, "oldest": <seq or null>, "newest": <seq>, "generation": "<generation>" }`:
 
 | Member | Holds |
 |---|---|
 | `entries` | The entries after `after`, oldest first, at most `limit`. Each put has a `body`, an attachment: `{ "sha256": "<SHA-256 of the body's bytes>", "name": "<key>.json", "media_type": "application/json" }` |
 | `bodies` | Each body on the page, by the SHA-256 of its bytes, as text |
+| `files` | For each entry on the page whose intent gave files, by its `seq` (as text): the files' SHA-256s, in the order given. Each is named by a member `sha256` in one of that entry's bodies. Absent, or empty, when no entry on the page gave any |
 | `oldest` | The smallest `seq` held, or `null` when none is |
 | `newest` | The last `seq` written, held or not; `0` when none ever was |
 | `generation` | The log's generation now |
@@ -243,6 +250,13 @@ not reading, keeps an entry longer or deletes it sooner.
 A page after `newest` is empty. A reader follows the log by passing the
 last `seq` it read as `after`.
 
+`GET /api/journal/files/<sha256>` answers a file's bytes, as
+`application/octet-stream`, while an entry held lists it; `404` otherwise,
+and for a `<sha256>` that isn't 64 lowercase hex characters. Whoever may
+read the journal may read its files, and nobody else (below). A page
+names a file by hash and holds none, so a page stays small whatever an
+intent carried.
+
 **Who reads it:** a signer, or a reader credential a signer makes. A
 person below a signer, or nobody, gets `401`.
 
@@ -254,7 +268,7 @@ person below a signer, or nobody, gets `401`.
 
 A reader sends its token as `Authorization: Bearer <token>`; the token is
 `journal.` and a secret of the runtime's own. It reads `GET /api/journal`
-and nothing else: any other request under `/api/` on the host's hostname
+and its files, and nothing else: any other request under `/api/` on the host's hostname
 that carries it is answered as it would be with no credential, `401` where
 a signer is needed. A read of the journal that carries it with an
 `Origin`, a `Cookie` or a `Sec-Fetch-Site` header is refused with `403`: a
@@ -270,6 +284,7 @@ the journal is an access-log entry: an `export`, with the path
 |---|---|
 | An app's `apply`, `emit` and `remove` are each one entry, in the order applied, numbered one apart: produced by `host` for the app's id, its `id` the intent's and the app's, its `name`, the person and their tier as `actor`, and an op for each op with the record's type, key, content hash and `previous` | [journal-entries](../conformance/cases/journal-entries.json) |
 | Each put's body is the record as kept: its bytes' SHA-256 is its attachment's, and its content hash the op's | [journal-entries](../conformance/cases/journal-entries.json) |
+| An intent's files are listed with its entry, each named by one of its bodies, and served by hash to a reader of the journal and nobody else | [journal-files](../conformance/cases/journal-files.json) |
 | A record the host writes itself is an entry too, its `output` `host` | [journal-host-writes](../conformance/cases/journal-host-writes.json) |
 | An intent refused writes no entry, nor does a `remove` that finds no record | [journal-refused](../conformance/cases/journal-refused.json) |
 | Entries are chained: each `prev` is the entry before's content hash with bodies left out, and `seq` goes up by one | [journal-chain](../conformance/cases/journal-chain.json) |
@@ -281,7 +296,7 @@ the journal is an access-log entry: an `export`, with the path
 | A crash or a restart keeps the journal, its numbering and its generation | [journal-restart](../conformance/cases/journal-restart.json) |
 | With `access-log/1`, a read of the journal is an `export` entry | [journal-access-log](../conformance/cases/journal-access-log.json) |
 | An intent whose entry the runtime can't sign or keep is not applied: none of its records changes | *not yet a case* |
-| An entry and its bodies are readable for at least `retentionDays`, and `seq` never starts again | *not yet a case* |
+| An entry, its bodies and its files are readable for at least `retentionDays`, and `seq` never starts again | *not yet a case* |
 
 Every read of the journal in a case is checked whole by the runner
 (conformance/README.md, `journal`): each entry's signature against the
@@ -314,11 +329,12 @@ host signed, and it writes nothing back. Its design is outposts'
 [archive design](https://github.com/Monorail-Tech/outposts/blob/main/docs/superpowers/specs/2026-12-01-archive-design.md);
 this profile is the part a case can see.
 
-This version keeps the host's own records. Deliveries (bundles and emails
-others send, a feed's bundles, what the host sends) need an intent that
-carries files, which the app contract doesn't have yet; they come in a
-later version, as does redaction, which `journal/1` doesn't have yet
-either.
+This version keeps the host's own records, and none of the files their
+intents give (app contract § Intents, Files). Deliveries (bundles and
+emails others send, a feed's bundles, what the host sends) are intents
+with files, which the journal lists and serves; filing them, with their
+files, comes in a later version, as does redaction, which `journal/1`
+doesn't have yet.
 
 ### Words
 
@@ -1066,6 +1082,7 @@ Each as its own pull request, with its cases:
 - **`catalogs/1`:** apps from a publisher's catalog, which the host
   polls, and updates within what was approved. Claimed only with
   `releases/1`.
-- **`archive/2`:** deliveries (uploads, feeds, what the host sends) filed
-  into folders, once the app contract's `apply` carries files; and
-  redaction, once `journal/1` has it.
+- **`archive/2`:** deliveries (uploads, feeds, what the host sends),
+  intents with files, filed into folders with their files, read from the
+  journal (`journal/1` § Reading the journal); and redaction, once
+  `journal/1` has it.

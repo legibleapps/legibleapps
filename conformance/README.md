@@ -149,7 +149,7 @@ Steps run in order. Most are one request:
 | `records` | the body is the host's records export (`{ records: [...] }`, `releases/1`), and for each object listed, some record has everything it names, as `entries` |
 | `recordsVerified` | `true`: every record on that page has its own `signature` that verifies, as the contract's § A record's signature says, by a key in the host's key set at `/.well-known/legible-records/keys.json` |
 | `signedRecord` | the body is JSON, and its member of this name is a record whose own `signature` verifies the same way, and covers its stamped `by` |
-| `journal` | `true`, or `{ after, newest, entries }`: the body is a page of the journal (`journal/1`), or of the archive's own history (`archive/1`), checked whole, below |
+| `journal` | `true`, or `{ after, newest, entries, files }`: the body is a page of the journal (`journal/1`), or of the archive's own history (`archive/1`), checked whole, below |
 | `filed` | `true`: the body is a folder's page of items (`archive/1`), each checked, below |
 | `bundle` | `true`, or `{ intents, intentsAbsent, bodies, bodiesAbsent }`: the body is an export from the archive (`archive/1`), checked, below |
 
@@ -169,14 +169,17 @@ intent\n` and its canonical line without `sig` and bodies, and not under
 another context; each remove naming the hash it removed; and each put's
 body on the page, its bytes' SHA-256 its attachment's, the record's
 canonical line and `\n`, of the op's type and key, its content hash the
-op's. The runner remembers each entry a case reads, so an entry read in a
+op's; and each file the page lists for an entry named by a member
+`sha256` in one of its puts' bodies. The runner remembers each entry a case reads, so an entry read in a
 later step is checked against it, and against the one before it read
 earlier: a chain across pages. `after` is the `seq` the first entry
 follows, and `newest` the page's `newest` (each a number, or text with
 placeholders filled); `entries` holds one object for each entry on the
 page, in order, each matched as `entries` matches but with `null` for a
 member that must be absent (an op's `previous`, on a create). A list is
-matched by its indexes, and `length`: `{ "length": 1, "0": { … } }`.
+matched by its indexes, and `length`: `{ "length": 1, "0": { … } }`. `files`
+holds one list for each entry on the page, in order: the SHA-256s of the
+files the page lists for it, in the order given, `[]` for none.
 
 `filed` checks each item of `entries`, as `archive/1` defines one: its
 `entry` an intent signed by a key in the host's key set under the

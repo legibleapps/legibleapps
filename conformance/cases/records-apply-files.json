@@ -1,0 +1,128 @@
+{
+  "id": "records-apply-files",
+  "title": "A file an intent's put names is kept and read back as the same bytes; a record may name a file it doesn't carry",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/remove?type=example.probe.note&key=af-one",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "start without af-one, whatever an earlier run left",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/remove?type=example.probe.note&key=af-two",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "and without af-two",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/files",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"af-one\",\"fields\":{\"note\":\"with a file\",\"attachment\":{\"sha256\":\"$file0\",\"name\":\"probe.txt\",\"media_type\":\"text/plain\"}}}],\"files\":[{\"text\":\"apply files probe: one\\n\"}]}",
+      "says": "an intent whose put names a file, with its bytes",
+      "expect": {
+        "status": 200,
+        "json": {
+          "keys": [
+            "af-one"
+          ],
+          "files": [
+            "a0bac8da6b9bc0f2110d7f1f80ffef88b9bade7493c4d16ba55e456a5e3f5013"
+          ],
+          "replayed": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "GET",
+      "path": "/records/file?sha256=a0bac8da6b9bc0f2110d7f1f80ffef88b9bade7493c4d16ba55e456a5e3f5013",
+      "says": "file gives the same bytes back",
+      "expect": {
+        "status": 200,
+        "json": {
+          "found": true,
+          "size": 23,
+          "sha256": "a0bac8da6b9bc0f2110d7f1f80ffef88b9bade7493c4d16ba55e456a5e3f5013",
+          "text": "apply files probe: one\n"
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/files",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"af-two\",\"fields\":{\"note\":\"names a file it doesn't carry\",\"attachment\":{\"sha256\":\"d91d4029b682a27e12db4e235a5f2edc230d27cdf78e3d0a7058fd2195671344\",\"name\":\"probe.txt\",\"media_type\":\"text/plain\"}}}],\"files\":[]}",
+      "says": "a put naming a file it doesn't carry is applied",
+      "expect": {
+        "status": 200,
+        "json": {
+          "keys": [
+            "af-two"
+          ],
+          "files": []
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "GET",
+      "path": "/records/file?sha256=d91d4029b682a27e12db4e235a5f2edc230d27cdf78e3d0a7058fd2195671344",
+      "says": "a file a record names but nobody gave: null",
+      "expect": {
+        "status": 200,
+        "json": {
+          "found": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "GET",
+      "path": "/records/file?sha256=0000000000000000000000000000000000000000000000000000000000000000",
+      "says": "a hash no record names: null",
+      "expect": {
+        "status": 200,
+        "json": {
+          "found": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "GET",
+      "path": "/records/file?sha256=NOT-A-HASH",
+      "says": "a sha256 that isn't 64 lowercase hex characters is refused",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "file: sha256 must be 64 lowercase hex characters"
+      }
+    }
+  ]
+}
