@@ -6,7 +6,7 @@
       "app": "archive",
       "as": "sam",
       "sessionAt": "probe",
-      "path": "/api/me",
+      "path": "/api/folders",
       "says": "sam's session at probe doesn't open the archive",
       "expect": {
         "status": 401
@@ -15,7 +15,7 @@
     {
       "app": "archive",
       "as": "sam",
-      "path": "/api/me",
+      "path": "/api/folders",
       "says": "his session at the archive does",
       "expect": {
         "status": 200

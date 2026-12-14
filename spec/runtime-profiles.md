@@ -352,16 +352,18 @@ doesn't have yet.
 ### Signing in
 
 The archive is at its own hostname, `archive.` and the host's. A person
-signs in at the host, and the host's exchange gives them a session at the
-archive, as at an app. A session the host gave for an app doesn't open
-the archive, nor does the archive's session open an app. Nobody signed in
+signs in through the host, as at an app, however the host signs people in.
+A session for an app doesn't open the archive, nor does the archive's
+session open an app. Nobody signed in
 gets `401` from every `/api/` path below; a person signed in who may not
 see what they asked for gets `403` from the own history and `404` from a
 folder, so that a folder's existence isn't shown to someone who isn't in
 it.
 
-`GET /api/me` answers `{ "subject": { "kind": "person", "id": "…" } }`, the
-signed-in person's subject, as a signer names them in a grant.
+A **subject** is who a role is granted to: `{ "kind": "person", "id": "…" }`,
+the id the host's, for the person, as its sign-in names them. This profile
+doesn't fix the id's form, nor how a signer finds a person's, which follow
+the host's sign-in.
 
 ### The own history
 

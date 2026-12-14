@@ -434,6 +434,19 @@ const ACTIONS = {
       assert.equal(Boolean(got), s.expect.session, `${at}: a session at ${s.app} from ${s.who}'s ${s.priorSession ? "prior " : ""}session at the host`);
     },
   },
+  // A person's subject id, as the host names them (archive/1), saved as
+  // `saveAs`: what a signer gives to make them a member or a reader. How a
+  // signer finds it is the runtime's, so the adapter says.
+  subject: {
+    method: "subject",
+    run: async (s, at, vars) => {
+      const person = PEOPLE[s.who];
+      if (!person) throw new Error(`no person "${s.who}"; the cases know ${Object.keys(PEOPLE).join(", ")}`);
+      const id = await runtime.subject(person);
+      assert.ok(typeof id === "string" && id, `${at}: the adapter gives ${s.who}'s subject id as a string`);
+      vars[s.saveAs] = id;
+    },
+  },
   // What a signer does for native apps (native-apps/1).
   enableNativeApps: { method: "enableNativeApps", run: (s) => runtime.enableNativeApps(s.app) },
   disableNativeApps: { method: "disableNativeApps", run: (s) => runtime.disableNativeApps(s.app) },

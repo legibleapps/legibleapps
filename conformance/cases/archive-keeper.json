@@ -21,16 +21,10 @@
       }
     },
     {
-      "app": "archive",
-      "as": "alice",
-      "path": "/api/me",
-      "says": "Alice's subject",
-      "saveJson": {
-        "alice": "subject.id"
-      },
-      "expect": {
-        "status": 200
-      }
+      "action": "subject",
+      "who": "alice",
+      "saveAs": "alice",
+      "says": "Alice's subject id, as the host names them"
     },
     {
       "app": "archive",
