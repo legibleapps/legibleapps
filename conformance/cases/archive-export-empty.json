@@ -1,0 +1,47 @@
+{
+  "id": "archive-export-empty",
+  "title": "An export with nothing in it is still a signed bundle",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Empty\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-export-empty: nothing has this\\\"\"]}]}",
+      "says": "sam makes a folder that takes nothing yet",
+      "saveJson": {
+        "f": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/export",
+      "says": "its export is a signed bundle with no entries",
+      "expect": {
+        "status": 200,
+        "bundle": true
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/history/export?from=2000-01-01&to=2000-01-02",
+      "says": "and so is the own history's for days with none",
+      "expect": {
+        "status": 200,
+        "bundle": true
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

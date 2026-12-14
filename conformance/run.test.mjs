@@ -33,6 +33,8 @@ const PEOPLE = {
   sam: { sub: "sam", name: "Sam", tier: "signer" },
   // A guest, named for probe alone (guests/1).
   gail: { sub: "gail", name: "Gail", tier: "staff", guest: true, apps: ["probe"] },
+  // A guest who is a signer: a signer only in probe, and none in the archive.
+  gwen: { sub: "gwen", name: "Gwen", tier: "signer", guest: true, apps: ["probe"] },
   // A guest no case signs in, named for no app: the archive never sees gus,
   // so can't tell him from one (archive/1).
   gus: { sub: "gus", name: "Gus", tier: "staff", guest: true, apps: [] },

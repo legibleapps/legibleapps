@@ -1,0 +1,39 @@
+{
+  "id": "archive-sign-in-return",
+  "title": "A page with nobody signed in goes through the host's sign-in and back to that page, never to another site",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "browser": "/x?a=1&b=2&q=50%25&s=a%20b",
+      "says": "sam, signed in at the host only, opens a page at the archive with a query, and comes back to it whole",
+      "expect": {
+        "evaluate": "location.hostname.startsWith('archive.') && location.pathname + location.search",
+        "equals": "/x?a=1&b=2&q=50%25&s=a%20b"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "browser": "//evil.example.com/x",
+      "says": "a path that names another site leads back to the archive, not there",
+      "expect": {
+        "evaluate": "location.hostname.startsWith('archive.')",
+        "equals": true
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "browser": "/%2F%2Fevil.example.com/x",
+      "says": "and so does one that names it encoded",
+      "expect": {
+        "evaluate": "location.hostname.startsWith('archive.')",
+        "equals": true
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

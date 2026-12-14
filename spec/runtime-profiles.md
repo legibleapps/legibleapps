@@ -276,7 +276,10 @@ reader is a program, never a page.
 
 On a runtime that also claims [`access-log/1`](#access-log1), each read of
 the journal is an access-log entry: an `export`, with the path
-`/api/journal`, naming the signer (nobody, for a reader credential).
+`/api/journal`, naming the signer (nobody, for a reader credential). The
+host's own reading for its archive (`archive/1`) is the one read that
+isn't: it reads every minute and passes nothing on itself, and what the
+archive gives people is logged, as its exports are.
 
 ### Guarantees
 
@@ -366,6 +369,26 @@ the id the host's, for the person, as its sign-in names them. This profile
 doesn't fix the id's form, nor how a signer finds a person's, which follow
 the host's sign-in.
 
+A page at the archive, any path outside `/api/`, with nobody signed in
+sends the browser through the host's sign-in and back to that page, its
+path and query as they were, and never to another site. The host signs a
+person in to the archive only in the browser that asked: a link from one
+person's sign-in, opened in another browser, signs nobody in there. The
+archive's session is its hostname's alone: no app's hostname can set it
+or read it, by a response or from its script.
+
+The archive's session lasts at most ten minutes. A page then goes back
+through the host, as above, without a stop, and the host tells the archive
+again who the person is: whether they are a signer, a guest or from
+outside, and their end. So a change to any of them reaches the archive
+within ten minutes.
+
+A guest who is a signer is no signer in the archive: a guest signs only in
+the apps named for them, and the archive isn't one.
+
+A request below that isn't a `GET` needs the archive's own origin in
+`Origin`: another, or none, is `403`.
+
 A person from **outside** the organization is as `guests/1` has it: one
 with no identity from the organization's identity provider, every guest
 among them, which the host tells the archive each time they sign in to
@@ -447,7 +470,8 @@ publisher is that hostname. It holds the entries as a record set,
 it, and each body it holds as an attachment, `files/<sha256>`, its op
 pointing at it with `body` (Legible Records § Intents in a bundle). A
 folder's export holds the entries of its items and only its items'
-bodies.
+bodies. An export with nothing in it, of an empty folder or of days with
+no entries, is still a signed bundle, holding no entries.
 
 ### Guarantees
 
@@ -456,6 +480,11 @@ bodies.
 | Every journal entry reaches the own history, exactly as the host signed it, with its bodies, whatever any folder takes | [archive-history-entries](../conformance/cases/archive-history-entries.json) |
 | Only signers, and readers a signer adds, read the own history; a removed reader's next read is refused | [archive-history-readers](../conformance/cases/archive-history-readers.json) |
 | The archive opens only with its own session from the host: not with an app's, and not with none | [archive-session-own](../conformance/cases/archive-session-own.json) |
+| A page with nobody signed in goes through the host's sign-in and back to that page, its path and query as they were, and never to another site | [archive-sign-in-return](../conformance/cases/archive-sign-in-return.json) |
+| A sign-in to the archive opens it only in the browser that asked | *by review* |
+| The archive's session is its hostname's alone: no app's hostname sets or reads it | *by review* |
+| A change to whether a person is a signer, a guest or from outside, or to their end, reaches the archive within ten minutes | *by review* |
+| A write needs the archive's own `Origin`: another, or none, is `403` | [archive-origin](../conformance/cases/archive-origin.json) |
 | A deploy refuses the app id `archive`, saying `id archive is taken` | [archive-label](../conformance/cases/archive-label.json) |
 | A folder files each record its `takes` picks, with the signed entry it came in, and no record it doesn't pick; a record it can't decide is listed as undecided, not filed; an intent's other records are named only by hash | [archive-filing](../conformance/cases/archive-filing.json) |
 | A change of `takes` applies from then on; a backfill files what the new `takes` picks from the own history, and its preview files nothing; removing a filter takes nothing out | [archive-takes-forward](../conformance/cases/archive-takes-forward.json) |
@@ -466,11 +495,13 @@ bodies.
 | Search finds a folder's items by the words in their records, including one filed after an earlier search, and nothing it doesn't hold | [archive-search](../conformance/cases/archive-search.json) |
 | Every read of a folder is in its read log | [archive-reads-logged](../conformance/cases/archive-reads-logged.json) |
 | An export is a bundle signed by the archive's key set; its entries verify by the host's, and a folder's holds only its items' bodies | [archive-export](../conformance/cases/archive-export.json) |
+| An export with nothing in it is still a signed bundle | [archive-export-empty](../conformance/cases/archive-export-empty.json) |
 | A folder under hold can't be closed; a closed folder is gone, and the own history still holds its entries | [archive-close](../conformance/cases/archive-close.json) |
 | With `access-log/1`, an export from the archive is an `export` entry in the host's access log | [archive-access-log](../conformance/cases/archive-access-log.json) |
 | An entry the archive missed (the journal expired before it read it, a restore, a rewrite) is shown to signers as a gap, by number | *not yet a case* |
 | Each object is encrypted with a key of its own, wrapped by each folder's key that holds it and by the own history's; a folder's key is opened only for its members' requests, and a closed folder's is deleted | *by review* |
 | No search index is written in clear: none is in the archive's storage or its off-node copy | *by review* |
+| A guest who is a signer is no signer in the archive | [archive-guest](../conformance/cases/archive-guest.json) |
 | Nobody from outside the organization, a guest or not, is a keeper; only a signer adds one to a folder | [archive-guest](../conformance/cases/archive-guest.json), [archive-outside](../conformance/cases/archive-outside.json) |
 | The archive fetches the organization's key set as served, at least daily and after each `keys.publish` intent, and shows signers a key or recipient that no `keys.publish` published | *not yet a case* |
 
@@ -1121,7 +1152,9 @@ None.
   always has an end.
 - **Outside** is a person with no identity from the organization's
   identity provider, who signs in by another means, such as a passkey.
-  The host works it out from how the person signs in; nobody sets it. Every
+  The host works it out from whether the person has such an identity, not
+  from how they signed in this time: a member with one who signs in with a
+  passkey isn't outside. Nobody sets it. Every
   guest is outside. A person who isn't a guest can be outside too, such as
   the organization's consultant who keeps its host.
 - **A guest's tier** is `staff` or `signer`, as anyone's is, and an app
