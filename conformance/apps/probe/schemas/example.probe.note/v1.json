@@ -22,6 +22,9 @@
     "note": {
       "type": "string"
     },
+    "attachment": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/attachment"
+    },
     "by": {
       "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/personMatch",
       "x-stamp": "actor"
