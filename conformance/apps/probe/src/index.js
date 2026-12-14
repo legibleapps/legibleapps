@@ -22,6 +22,9 @@ const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(",")}]`
   : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`
   : JSON.stringify(v);
 
+// Bytes as lowercase hex.
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
 export class App extends LegibleApp {
   // blockConcurrencyWhile: no request reaches the app until this settles,
   // though it awaits.
@@ -235,6 +238,32 @@ export class App extends LegibleApp {
           const { intent, ops, id } = request.method === "GET" ? JSON.parse(url.searchParams.get("body") ?? "{}") : await request.json();
           const r = await this.env.RECORDS.apply(actor, intent, ops, id === undefined ? undefined : { id });
           return Response.json({ id: r.id, seq: r.seq, keys: r.records.map((x) => x?.key ?? null), replayed: r.replayed });
+        } catch (e) {
+          return text(`refused: ${e.message}`, 403);
+        }
+      // An intent with files (§ Intents, Files): the body is { intent, ops,
+      // id?, files }, each file { text } (its UTF-8 bytes), { zeros: n } (n
+      // zero bytes) or { notBytes: true } (a string, not bytes). In ops, the
+      // string "$file<i>" stands for file i's SHA-256. The answer is the
+      // keys written and the files' SHA-256s as apply gave them.
+      case "/records/files":
+        try {
+          const { intent, ops, id, files = [] } = await request.json();
+          const bytes = files.map((f) => f.notBytes ? "not bytes" : f.zeros !== undefined ? new Uint8Array(f.zeros) : new TextEncoder().encode(f.text));
+          const hashes = await Promise.all(bytes.map(async (b) => typeof b === "string" ? null : hex(await crypto.subtle.digest("SHA-256", b))));
+          const filled = JSON.parse(JSON.stringify(ops), (k, v) => typeof v === "string" && /^\$file\d+$/.test(v) ? hashes[Number(v.slice(5))] : v);
+          const r = await this.env.RECORDS.apply(actor, intent, filled, { ...(id === undefined ? {} : { id }), files: bytes });
+          return Response.json({ id: r.id, keys: r.records.map((x) => x?.key ?? null), files: r.files, hashes, replayed: r.replayed });
+        } catch (e) {
+          return text(`refused: ${e.message}`, 403);
+        }
+      // A file a readable record names (§ Intents, Files): its size, SHA-256
+      // and text, or { found: false }.
+      case "/records/file":
+        try {
+          const bytes = await this.env.RECORDS.file(url.searchParams.get("sha256"));
+          if (bytes === null) return Response.json({ found: false });
+          return Response.json({ found: true, size: bytes.byteLength, sha256: hex(await crypto.subtle.digest("SHA-256", bytes)), text: new TextDecoder().decode(bytes.slice(0, 200)) });
         } catch (e) {
           return text(`refused: ${e.message}`, 403);
         }

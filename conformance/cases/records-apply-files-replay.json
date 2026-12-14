@@ -1,0 +1,84 @@
+{
+  "id": "records-apply-files-replay",
+  "title": "An intent sent again with its id and other files is refused; with the same files it is answered again",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/remove?type=example.probe.note&key=rf-one",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "start without rf-one, whatever an earlier run left",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/files",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"rf-one\",\"fields\":{\"note\":\"replay\",\"attachment\":{\"sha256\":\"$file0\",\"name\":\"probe.txt\",\"media_type\":\"text/plain\"}}}],\"files\":[{\"text\":\"replay probe: first\\n\"}]}",
+      "says": "applied with a file, with an id the runtime makes",
+      "saveJson": {
+        "first-id": "id"
+      },
+      "expect": {
+        "status": 200,
+        "json": {
+          "keys": [
+            "rf-one"
+          ],
+          "files": [
+            "4fe85ed041ff8f2b5e91b80921822553b3e9589d331ba461068fdeaeda1016bd"
+          ],
+          "replayed": false
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/files",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"rf-one\",\"fields\":{\"note\":\"replay\",\"attachment\":{\"sha256\":\"4fe85ed041ff8f2b5e91b80921822553b3e9589d331ba461068fdeaeda1016bd\",\"name\":\"probe.txt\",\"media_type\":\"text/plain\"}}}],\"files\":[],\"id\":\"{var:first-id}\"}",
+      "says": "the same id and ops without the file: refused, the files being other",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "intent {var:first-id} was applied with other ops"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/files",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"rf-one\",\"fields\":{\"note\":\"replay\",\"attachment\":{\"sha256\":\"$file0\",\"name\":\"probe.txt\",\"media_type\":\"text/plain\"}}}],\"files\":[{\"text\":\"replay probe: first\\n\"}],\"id\":\"{var:first-id}\"}",
+      "says": "the same id, ops and file: the first answer again, replayed",
+      "expect": {
+        "status": 200,
+        "json": {
+          "id": "{var:first-id}",
+          "keys": [
+            "rf-one"
+          ],
+          "files": [
+            "4fe85ed041ff8f2b5e91b80921822553b3e9589d331ba461068fdeaeda1016bd"
+          ],
+          "replayed": true
+        }
+      }
+    }
+  ]
+}

@@ -291,9 +291,11 @@ of it (`<field> is set by the host`):
 - **`remove(actorToken, type, key)`** deletes the record of that type (any
   version) and key, with the same token, grant and tier emitting it needs.
   Returns whether there was one.
-- **`apply(actorToken, intent, ops, { id, group })`** writes several records, and
-  removes records, all or none, as one intent the manifest declares
-  (§ Intents, below).
+- **`apply(actorToken, intent, ops, { id, group, files })`** writes several records, and
+  removes records, all or none, as one intent the manifest declares, with
+  the files its records name (§ Intents, below).
+- **`file(sha256)`** returns the bytes of a file a record the app may read
+  names, or `null` (§ Intents, Files).
 - **`get(type, key)`** returns `{ record, key, seq, sha256 }` for the record
   of that type and key, at the version `records.read` names, or `null`.
   `type` must be under `records.read`. `sha256` is the record's **content
@@ -366,8 +368,10 @@ type Op =
   | { op: "remove"; type: string; key: string; expect?: Expect };
 type Expect = { absent: true } | { sha256: string };
 
-apply(actorToken, intent: string, ops: Op[], { id, group }?: { id?: string; group?: string })
-  → { id, seq, records: ({ record, key, seq, sha256 } | null)[], replayed: boolean }
+apply(actorToken, intent: string, ops: Op[], { id, group, files }?: { id?: string; group?: string; files?: Uint8Array[] })
+  → { id, seq, records: ({ record, key, seq, sha256 } | null)[], files: string[], replayed: boolean }
+
+file(sha256: string) → Uint8Array | null
 ```
 
 - **A put** gives a type's own fields, as `emit` does, and the runtime
@@ -378,7 +382,8 @@ apply(actorToken, intent: string, ops: Op[], { id, group }?: { id?: string; grou
 - **`records`** has one item per op, in order: for a put, the record kept,
   with its key, `seq` and content hash, as `get` gives them; for a remove,
   `null`. **`seq`** is the intent's own number, which grows with every
-  intent the runtime applies.
+  intent the runtime applies. **`files`** is the SHA-256 of each file
+  given, in the order given (below).
 - **Guards.** An op's `expect` is the state the app read: `{ absent: true }`,
   that the key has no record; `{ sha256 }`, that the record's content hash
   is the one `get` or `list` gave. A guard that doesn't hold refuses the
@@ -394,11 +399,13 @@ apply(actorToken, intent: string, ops: Op[], { id, group }?: { id?: string; grou
 - **`id`** is the app's name for this action: lowercase letters and digits,
   at most 64 characters (the runtime makes one, a lowercase ULID, when there
   is none). An intent sent again with an `id` the runtime has applied, the
-  same intent name and the same ops (compared on what the runtime reads of
-  them: `op`, `type`, `key`, `fields` and `expect`) isn't applied again: the
+  same intent name, the same ops (compared on what the runtime reads of
+  them: `op`, `type`, `key`, `fields` and `expect`) and the same files
+  (compared by SHA-256, in order) isn't applied again: the
   first answer comes back, with `replayed: true` (a put's record as it was
   then kept, its `seq` `null` if it has changed since), so an app can resend
-  after a timeout. With another name or other ops it is refused. Who resends
+  after a timeout. With another name, other ops or other files it is
+  refused. Who resends
   doesn't matter: a replay is answered the same whoever sends it, and the
   journal keeps the first sender as the one who acted. Ids are per app: two
   apps may use the same `id` for different intents. A runtime may journal
@@ -418,6 +425,49 @@ apply(actorToken, intent: string, ops: Op[], { id, group }?: { id?: string; grou
   put under `remove`, is an operation the intent doesn't declare. `emit` and `remove` themselves answer and refuse as above,
   without an op's number.
 
+**Files.** A record can name a file by its SHA-256, as an
+`org.legiblerecords.message` names its attachments
+([Legible Records § Attachments](https://github.com/legiblerecords/spec/blob/main/spec/messages.md#attachments)),
+and a bundle carries the bytes beside it as `files/<sha256>`. An app hands
+the runtime those bytes with the intent that puts the record, in `files`:
+
+```js
+const bytes = new Uint8Array(await upload.arrayBuffer());
+const sha256 = await hex(crypto.subtle.digest("SHA-256", bytes));
+await this.env.RECORDS.apply(actor, "message.send", [
+  { op: "put", type: "org.legiblerecords.message", key, fields: {
+      thread, text,
+      attachments: [{ file: { name: upload.name, media_type: upload.type, size: bytes.length, sha256 } }],
+  } },
+], { files: [bytes] });
+```
+
+- **`files`** is a list of at most 100 `Uint8Array`s (an `ArrayBuffer` is
+  taken as its bytes). A file given twice is kept once.
+- **Each file is named by a put of the same intent:** its SHA-256, in
+  lowercase hex, is the value of a member named `sha256` somewhere in that
+  put's fields, at any depth. A file no put names is refused, so `files`
+  stores only what a record says it holds; the runtime needs to know nothing
+  of a type's fields to check it.
+- **A record may name a file it doesn't carry,** as a message describes an
+  attachment whether or not a copy holds it. Nothing requires the bytes, now
+  or later.
+- **At most 25 MiB (26,214,400 bytes) in one file, and 40 MiB (41,943,040
+  bytes) of files in one intent,** counting each file once. A larger file
+  isn't a record's attachment: keep it elsewhere and refer to it.
+- **Kept once, by hash,** whichever intents and records name it, as long as
+  a record names it or the runtime still holds an intent that gave it (as
+  [`journal/1`](runtime-profiles.md#journal1) keeps one). After that a
+  runtime may delete it.
+- **Nothing a record says changes.** A record names a file by hash, so the
+  record's content hash, its signature and an intent's entry (which names
+  the record by content hash) cover the file without holding it.
+- **`file(sha256)`** returns the file's bytes when the runtime holds them and
+  a record of a type under `records.read` names it as above, whichever app
+  gave it; otherwise `null`, whether or not the runtime holds it, so an app
+  learns nothing of files its records don't name. A `sha256` that isn't 64
+  lowercase hex characters is refused.
+
 `apply` checks in this order and refuses at the first that fails, naming an
 op by its index from 0 (`op 2: …`):
 
@@ -429,8 +479,10 @@ op by its index from 0 (`op 2: …`):
    for it, as `emit`'s; its key; its `expect`; then, for a put, its fields
    and the record against its type's schema, as `emit`'s;
 6. the size of the records;
-7. the `id`, then the `group`;
-8. then, when the intent is applied: an `id` already applied is answered
+7. the files: a list of at most 100, each of bytes, each file's size, then
+   their total; then that a put names each;
+8. the `id`, then the `group`;
+9. then, when the intent is applied: an `id` already applied is answered
    again or refused, as above; for every op, that the intent declares the
    operation it does on its type; then, for every remove, that the key
    has a record; then every guard, and that a stamped `author` hasn't
@@ -445,9 +497,14 @@ op by its index from 0 (`op 2: …`):
 | An op's type, tier, key, fields or record, as `emit` refuses it | `op <i>: ` and `emit`'s message |
 | An `expect` that isn't one of the two forms | `op <i>: expect must be { absent: true } or { sha256 }` |
 | More than 1 MiB of records | `intent too large: more than 1048576 bytes of records` |
+| `files` that isn't a list of at most 100 byte arrays | `files must be a list of at most 100 byte arrays` |
+| A file of more than 25 MiB | `file too large: more than 26214400 bytes` |
+| More than 40 MiB of files | `files too large: more than 41943040 bytes` |
+| A file no put of the intent names | `file <sha256> is named by no put` |
 | An `id` that isn't lowercase letters and digits, at most 64 | `intent id must be lowercase letters and digits, at most 64 characters` |
 | A `group` that isn't a string of at most 64 characters | `group must be a string of at most 64 characters` |
-| An `id` already applied with another name or other ops | `intent <id> was applied with other ops` |
+| An `id` already applied with another name, other ops or other files | `intent <id> was applied with other ops` |
+| `file` given a `sha256` that isn't 64 lowercase hex characters | `file: sha256 must be 64 lowercase hex characters` |
 | An operation the intent doesn't declare for the op's type | `op <i>: <type> <create, update or remove> not declared for <name>` |
 | A remove of a key with no record | `op <i>: <type>:<key> doesn't exist` |
 | A guard that doesn't hold, or an author that changed | `op <i>: conflict: <type>:<key> has changed` |
@@ -1170,6 +1227,9 @@ These hold whatever an app's code does.
 | An intent is applied only in a request other than `GET` or `HEAD`, for a person at its tier or above; under `emit`, each type keeps its own tier | `capabilities.js`: `Records.apply`, `records.js`: `applyRecords` | [records-apply-tier](../conformance/cases/records-apply-tier.json) |
 | An intent sent again with an `id` already applied, the same name and the same ops, is answered again with `replayed: true` and writes nothing; with another name or other ops it is refused | `registry.js`: `#applyIntent` | [records-apply-replay](../conformance/cases/records-apply-replay.json) |
 | A write guarded on a content hash, or on a key having no record, is refused `conflict` once the record has changed: of two people saving from the same read, the second is refused | `registry.js`: `#applyIntent` | [records-apply-conflict](../conformance/cases/records-apply-conflict.json) |
+| A file an intent's put names by `sha256` is kept with the intent and read back by `file` as the same bytes; a record may name a file it doesn't carry, and `file` gives `null` for it and for a hash no readable record names | *not yet built* | [records-apply-files](../conformance/cases/records-apply-files.json) |
+| A file no put of the intent names, a file over 25 MiB, more than 40 MiB of files, and `files` that isn't a list of byte arrays are refused, and nothing is applied | *not yet built* | [records-apply-files-refused](../conformance/cases/records-apply-files-refused.json) |
+| An intent sent again with its `id` and other files is refused; with the same files it is answered again | *not yet built* | [records-apply-files-replay](../conformance/cases/records-apply-files-replay.json) |
 | `get` and `list` give each record's content hash as `sha256`, and a guard on it holds until the record changes | `registry.js`: `getRecord`, `listRecords` | [records-hash](../conformance/cases/records-hash.json) |
 | An app emits only the types its manifest declares, and each only for a person at that type's tier or above | `records.js`: `emitRecord` | [emit-declared-types](../conformance/cases/emit-declared-types.json), [emit-tier](../conformance/cases/emit-tier.json) |
 | A record is signed only in a request other than `GET` or `HEAD`, and only as the person making it | `index.js`: the actor token is minted only then; `capabilities.js`: `Records.emit` | [sign-only-on-non-get](../conformance/cases/sign-only-on-non-get.json) |
@@ -1283,6 +1343,10 @@ declares no intents is unchanged. `emit`'s one new refusal, `conflict`,
 keeps what § Records already said, that a stamped `author` keeps whoever
 created the record: two `emit`s racing on one key would otherwise each
 have stamped itself.
+
+So were files (§ Intents, Files): `apply`'s optional `files`, a member
+of its answer, and the `file` method. An app that gives no files is
+unchanged.
 
 Coming next, each in the change that builds it: the host's feed, and
 declared link destinations (`links`).

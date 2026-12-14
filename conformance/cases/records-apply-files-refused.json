@@ -1,0 +1,147 @@
+{
+  "id": "records-apply-files-refused",
+  "title": "A file no put names, a file over 25 MiB, more than 40 MiB of files, and files that aren't bytes are refused, and nothing is applied",
+  "steps": [
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/remove?type=example.probe.note&key=ar-files-one",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "start without ar-files-one, whatever an earlier run left",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/remove?type=example.probe.note&key=ar-files-two",
+      "headers": {
+        "origin": "{app}"
+      },
+      "says": "and without ar-files-two",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/files",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ar-files-one\",\"fields\":{\"note\":\"no attachment\"}}],\"files\":[{\"text\":\"a file no put names\\n\"}]}",
+      "says": "a file no put of the intent names",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "file 43f90617bd888d352111cfe70cd572bfc8716c5888946302c15af3354c8311df is named by no put"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "GET",
+      "path": "/records/get?type=example.probe.note&key=ar-files-one",
+      "says": "nothing was applied",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "null"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/files",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ar-files-one\",\"fields\":{\"note\":\"too large\",\"attachment\":{\"sha256\":\"$file0\",\"name\":\"probe.txt\",\"media_type\":\"text/plain\"}}}],\"files\":[{\"zeros\":26214401}]}",
+      "says": "a file of 25 MiB and one byte",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "file too large: more than 26214400 bytes"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "GET",
+      "path": "/records/get?type=example.probe.note&key=ar-files-one",
+      "says": "nothing was applied",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "null"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/files",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ar-files-one\",\"fields\":{\"note\":\"first\",\"attachment\":{\"sha256\":\"$file0\",\"name\":\"probe.txt\",\"media_type\":\"text/plain\"}}},{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ar-files-two\",\"fields\":{\"note\":\"second\",\"attachment\":{\"sha256\":\"$file1\",\"name\":\"probe.txt\",\"media_type\":\"text/plain\"}}}],\"files\":[{\"zeros\":22020096},{\"zeros\":22020097}]}",
+      "says": "two files of 21 MiB, each under the cap, together over 40 MiB",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "files too large: more than 41943040 bytes"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "GET",
+      "path": "/records/get?type=example.probe.note&key=ar-files-one",
+      "says": "nothing was applied",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "null"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "GET",
+      "path": "/records/get?type=example.probe.note&key=ar-files-two",
+      "says": "of either put",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "null"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/files",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ar-files-one\",\"fields\":{\"note\":\"a string\"}}],\"files\":[{\"notBytes\":true}]}",
+      "says": "files that aren't bytes",
+      "expect": {
+        "status": 403,
+        "bodyIncludes": "files must be a list of at most 100 byte arrays"
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "GET",
+      "path": "/records/get?type=example.probe.note&key=ar-files-one",
+      "says": "nothing was applied",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "null"
+      }
+    }
+  ]
+}
