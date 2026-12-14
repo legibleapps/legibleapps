@@ -31,6 +31,7 @@ const APPS = ["probe", "probe-files", "probe-egress", "probe-job", "probe-memory
 const PEOPLE = {
   alice: { sub: "alice", name: "Alice", tier: "staff" },
   sam: { sub: "sam", name: "Sam", tier: "signer" },
+  gail: { sub: "gail", name: "Gail", tier: "staff", guest: true },
 };
 // The secrets a case's credential carries; only the mock vendor checks them.
 // A bearer credential has VENDOR_TOKEN; an OAuth client credential
