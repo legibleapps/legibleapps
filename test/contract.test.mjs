@@ -121,7 +121,7 @@ test("every case is well formed", () => {
           assert.ok(typeof s.appDir === "string" && typeof s.token === "string", `${f}: cliDeploy names appDir and token`);
           assert.ok(s.tamper === undefined || ["dropFile", "alterFile"].includes(s.tamper), `${f}: no tamper "${s.tamper}"`);
         }
-        if (["signOutEverywhere", "exchangeSession"].includes(s.action)) assert.ok(["alice", "sam"].includes(s.who), `${f}: ${s.action} names who`);
+        if (["signOutEverywhere", "exchangeSession"].includes(s.action)) assert.ok(["alice", "sam", "gail"].includes(s.who), `${f}: ${s.action} names who`);
         if (s.action === "exchangeSession") assert.equal(typeof s.expect?.session, "boolean", `${f}: exchangeSession expects a session or none`);
         if (s.priorSession !== undefined) assert.ok(c.steps.slice(0, c.steps.indexOf(s)).some((o) => o.action === "signOutEverywhere" && o.who === s.who), `${f}: priorSession comes after ${s.who} signs out everywhere`);
         continue;

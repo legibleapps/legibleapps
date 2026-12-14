@@ -104,7 +104,7 @@ Steps run in order. Most are one request:
 | Field | Meaning |
 |---|---|
 | `app` | The app's id, whose hostname the request goes to. Absent: the host's own hostname |
-| `as` | Who makes it, signed in: `alice` (staff) or `sam` (signer). Absent: nobody |
+| `as` | Who makes it, signed in: `alice` (staff), `sam` (signer), or `gail` (staff, a guest named for `probe` alone, for `guests/1`). Absent: nobody |
 | `sessionAt` | Use the person's session at this other app instead (to show it isn't accepted) |
 | `priorSession` | `true`: use the session the person had there before the case's `signOutEverywhere` (to show it no longer opens). Without it, a step after the sign-out signs in again |
 | `method` | Default `GET` |
@@ -284,7 +284,7 @@ runtime running with those apps installed, and returns the members below.
 |---|---|
 | `name` | The runtime's name, for the report |
 | `url(app)` | The origin of an app's hostname, or of the host's for `null` |
-| `session(person, app)` | Signs `person` (`{ sub, name, tier }`) in, and returns the `Cookie` header a browser would then send to that app (or to the host, for `null`) |
+| `session(person, app)` | Signs `person` (`{ sub, name, tier, guest?, apps? }`) in, as a guest named for the apps listed in `apps` (their ids) when `guest` is `true` (`guests/1`), their end after the run, and returns the `Cookie` header a browser would then send to that app (or to the host, for `null`) |
 | `request(url, { method, headers, body })` | Makes one request (`body` a string, or bytes for a release), following no redirects, with the path exactly as the URL has it (`.` and `..` segments not resolved), and returns `{ status, headers, body }`, with header names in lowercase; an accepted WebSocket handshake is `101` |
 | `signOutEverywhere(person)` | *Optional.* The person signs out at the host, as its own sign-out page has them do it (the reference runtime: `POST /auth/logout` from the host's origin, with their session there). Sessions the adapter keeps for them are forgotten: the next `session` signs in again |
 | `appSession(hostCookie, app)` | *Optional.* The second half of `session`: trades a session at the host (its `Cookie` header, as `session(person, null)` gave it) for one at the app, without signing anyone in. Resolves to the app's `Cookie` header, or to `null` if the host gives none |

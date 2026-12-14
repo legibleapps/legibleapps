@@ -267,9 +267,10 @@ export class App extends LegibleApp {
         } catch (e) {
           return text(`refused: ${e.message}`, 403);
         }
-      // Who is signed in, for a case to compare a stamped field with.
+      // Who is signed in, for a case to compare a stamped field with, and the
+      // members legible-user carries.
       case "/whoami":
-        return Response.json({ email: user?.email ?? null });
+        return Response.json({ email: user?.email ?? null, keys: Object.keys(user ?? {}).sort() });
       // What the runtime writes into a record (§ Records): its own fields,
       // the stamped ones, and the signature, judged against who asked.
       case "/records/shape":
