@@ -156,7 +156,7 @@
         "origin": "{app}",
         "content-type": "application/json"
       },
-      "body": "{\"name\":\"Bad\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note ==== x\"]}]}",
+      "body": "{\"name\":\"Bad\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"a contains any(x)\"]}]}",
       "says": "a filter that isn't one is refused",
       "expect": {
         "status": 400
