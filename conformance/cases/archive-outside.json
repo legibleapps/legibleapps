@@ -1,0 +1,134 @@
+{
+  "id": "archive-outside",
+  "title": "A member from outside the organization is never a keeper, and only a signer adds one to a folder",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Outside\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-outside\\\"\"]}]}",
+      "says": "sam makes a folder, Outside",
+      "saveJson": {
+        "f": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "action": "subject",
+      "who": "alice",
+      "saveAs": "alice",
+      "says": "Alice's subject id"
+    },
+    {
+      "action": "subject",
+      "who": "otto",
+      "saveAs": "otto",
+      "says": "Otto's: a member, not a guest, from outside the organization"
+    },
+    {
+      "app": "archive",
+      "as": "otto",
+      "method": "GET",
+      "path": "/api/folders",
+      "says": "otto signs in to the archive and is in no folder",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:otto}\"},\"role\":\"keeper\"}",
+      "says": "not even a signer makes otto a keeper, though he isn't a guest",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"keeper\"}",
+      "says": "sam makes alice a keeper",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:otto}\"},\"role\":\"reader\"}",
+      "says": "a keeper who isn't a signer doesn't add him",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:otto}\"},\"role\":\"contributor\"}",
+      "says": "a signer does, as a contributor",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "otto",
+      "method": "GET",
+      "path": "/api/folders/{var:f}",
+      "says": "otto sees the folder",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "otto",
+      "method": "PUT",
+      "path": "/api/folders/{var:f}/takes",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-outside\\\"\"]}]}",
+      "says": "but runs nothing in it",
+      "expect": {
+        "status": 403
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}
