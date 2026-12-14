@@ -318,8 +318,9 @@ and `journal-access-log` [`access-log/1`](#access-log1).
 The host keeps its own history past the journal's window, and files what
 it keeps into folders, each readable only by the people named in it: a
 promise to the organization whose work is on the host, and to the people it
-shares a folder with, such as an auditor. Claimed only with `journal/1`,
-which the archive reads.
+shares a folder with, such as an auditor. Claimed only with `journal/1`
+and `guests/1`: the archive reads the journal, and keeps guests from
+running folders.
 
 The archive is a service of the host's, not an app: it has its own
 hostname, the label `archive` (a deploy refuses an app with that id:
@@ -365,10 +366,10 @@ the id the host's, for the person, as its sign-in names them. This profile
 doesn't fix the id's form, nor how a signer finds a person's, which follow
 the host's sign-in.
 
-A **guest** is a person the host's sign-in names as one; who that is
-follows the host's sign-in, as the subject id does. A guest is never a
-keeper: making one a keeper is `400`, and a guest who holds `keeper` acts
-as a `contributor`. Only a signer adds a guest to a folder; a keeper who
+A **guest** is as `guests/1` has it: a person the host signs in as one,
+which the host tells the archive each time they sign in to it. A guest is
+never a keeper: making one a keeper is `400`, and a guest who holds
+`keeper` acts as a `contributor`. Only a signer adds a guest to a folder; a keeper who
 isn't a signer gets `403`, and the same for a person the archive hasn't
 seen sign in, whom it can't yet tell from a guest.
 
@@ -1084,6 +1085,60 @@ failed.
 |---|---|
 | A signer's CLI deploys an app and its files in one request, and nobody signed in can't | [cli-deploy-whole](../conformance/cases/cli-deploy-whole.json) |
 | A deploy is whole or refused: one missing a file, or with a file that isn't its hash, installs nothing | [cli-deploy-whole](../conformance/cases/cli-deploy-whole.json) |
+
+## guests/1
+
+Some of the people who use a host are from outside the organization:
+consultants, an auditor, a vendor's reviewer. A host that claims this
+profile signs them in as **guests**. A guest reaches only the apps named
+for them, and only until a set date. This is a promise to whoever runs the
+host that inviting someone for one engagement gives them that engagement
+and nothing more, and that their access ends without anyone having to
+remember to remove them.
+
+Who is a guest, who names their apps and sets their end, and how they
+sign in are the host's own (in outpostd, an admin, with a passkey invite:
+outposts' `docs/experiments/passkeys.md`). Apps never see any of it:
+`legible-user` is the app contract's, the same for a guest as for anyone,
+so an app keeps no rule about guests and runs the same on a host that
+doesn't claim this profile.
+
+It needs the adapter's `session(person, app)` to sign in a person given
+as a guest (conformance/README.md, § An adapter).
+
+### Parameters
+
+None.
+
+### Words
+
+- **A guest** is a person the host signs in as one. Each guest has the
+  apps named for them, and an end: the moment their access stops. A guest
+  always has an end.
+- **Outside** is a person with no identity from the organization's
+  identity provider, who signs in by another means, such as a passkey.
+  The host works it out from how the person signs in; nobody sets it. Every
+  guest is outside. A person who isn't a guest can be outside too, such as
+  the organization's consultant who keeps its host.
+- **A guest's tier** is `staff` or `signer`, as anyone's is, and an app
+  sees it as it would anyone's. A guest who is a signer signs only in the
+  apps named for them.
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| A guest reaches only the apps named for them: the host gives them no session at any other app | [guests-named-apps](../conformance/cases/guests-named-apps.json) |
+| An app can't tell a guest from anyone else: `legible-user` holds the app contract's members alone, the tier among them as for anyone | [guests-unseen](../conformance/cases/guests-unseen.json) |
+| A guest can't sign in after their end, by any means, and nothing they hold lasts past it: a session at the host or an app, a CLI token (`cli-sign-in/1`), a native app they enrolled (`native-apps/1`) | *not yet a case* |
+| A change to the apps named for a guest, or to their end, signs them out everywhere | *not yet a case* |
+| A guest who is a signer approves no release and trusts no publisher (`releases/1`) | *not yet a case* |
+| A runtime that claims `archive/1` tells the archive, each time a person signs in to it, whether they are a guest and whether they are outside, as they are at that moment | *by review* |
+
+The cases for a guest's end, and for changing their apps, wait on an
+adapter that can move a host's clock and name a guest's apps between steps.
+A guest who is a signer needs a person the conformance cases don't have
+yet.
 
 ## Coming next
 

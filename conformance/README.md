@@ -104,7 +104,7 @@ Steps run in order. Most are one request:
 | Field | Meaning |
 |---|---|
 | `app` | The app's id, whose hostname the request goes to; `archive`, the archive's (`archive/1`). Absent: the host's own hostname |
-| `as` | Who makes it, signed in: `alice` (staff) or `sam` (signer). Absent: nobody |
+| `as` | Who makes it, signed in: `alice` (staff), `sam` (signer), or `gail` (staff, a guest named for `probe` alone, for `guests/1`). Absent: nobody |
 | `sessionAt` | Use the person's session at this other app instead (to show it isn't accepted) |
 | `priorSession` | `true`: use the session the person had there before the case's `signOutEverywhere` (to show it no longer opens). Without it, a step after the sign-out signs in again |
 | `method` | Default `GET` |
@@ -302,7 +302,7 @@ runtime running with those apps installed, and returns the members below.
 |---|---|
 | `name` | The runtime's name, for the report |
 | `url(app)` | The origin of an app's hostname, or of the host's for `null`. For `archive/1`, `url("archive")` is the archive's |
-| `session(person, app)` | Signs `person` (`{ sub, name, tier, guest? }`) in, as a guest when `guest` is `true` (`archive/1`'s § Signing in), and returns the `Cookie` header a browser would then send to that app (or to the host, for `null`; for `archive/1`, to the archive, for `"archive"`, through the host's exchange) |
+| `session(person, app)` | Signs `person` (`{ sub, name, tier, guest?, apps? }`) in, as a guest named for the apps listed in `apps` (their ids) when `guest` is `true` (`guests/1`), their end after the run, and returns the `Cookie` header a browser would then send to that app (or to the host, for `null`; for `archive/1`, to the archive, for `"archive"`, through the host's exchange) |
 | `subject(person)` | For `archive/1`: `person`'s subject id, as the host names them and a signer gives it in `{ "kind": "person", "id": … }` to make them a member or a reader. A case gets it with the action `subject` (`who`, and `saveAs`, the name of the value it saves) |
 | `request(url, { method, headers, body })` | Makes one request (`body` a string, or bytes for a release), following no redirects, with the path exactly as the URL has it (`.` and `..` segments not resolved), and returns `{ status, headers, body }`, with header names in lowercase; an accepted WebSocket handshake is `101`. For `archive/1`, it also returns `bytes`, the body as bytes, which an export (a zip) needs |
 | `signOutEverywhere(person)` | *Optional.* The person signs out at the host, as its own sign-out page has them do it (the reference runtime: `POST /auth/logout` from the host's origin, with their session there). Sessions the adapter keeps for them are forgotten: the next `session` signs in again |

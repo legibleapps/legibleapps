@@ -1,0 +1,45 @@
+{
+  "id": "guests-named-apps",
+  "title": "A guest reaches only the apps named for them",
+  "requires": [
+    "guests/1"
+  ],
+  "steps": [
+    {
+      "app": "probe",
+      "as": "gail",
+      "path": "/echo",
+      "says": "gail, a guest named for probe, uses it",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "action": "exchangeSession",
+      "who": "gail",
+      "app": "probe",
+      "says": "the host gives gail a session at probe",
+      "expect": {
+        "session": true
+      }
+    },
+    {
+      "action": "exchangeSession",
+      "who": "gail",
+      "app": "probe-files",
+      "says": "and none at probe-files, which isn't named for her",
+      "expect": {
+        "session": false
+      }
+    },
+    {
+      "action": "exchangeSession",
+      "who": "alice",
+      "app": "probe-files",
+      "says": "alice, who isn't a guest, gets one there",
+      "expect": {
+        "session": true
+      }
+    }
+  ]
+}

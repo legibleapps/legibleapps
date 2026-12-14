@@ -121,7 +121,7 @@ test("every case is well formed", () => {
           assert.ok(typeof s.appDir === "string" && typeof s.token === "string", `${f}: cliDeploy names appDir and token`);
           assert.ok(s.tamper === undefined || ["dropFile", "alterFile"].includes(s.tamper), `${f}: no tamper "${s.tamper}"`);
         }
-        if (["signOutEverywhere", "exchangeSession"].includes(s.action)) assert.ok(["alice", "sam"].includes(s.who), `${f}: ${s.action} names who`);
+        if (["signOutEverywhere", "exchangeSession"].includes(s.action)) assert.ok(["alice", "sam", "gail"].includes(s.who), `${f}: ${s.action} names who`);
         if (s.action === "subject") {
           assert.ok(["alice", "sam", "gail", "gus"].includes(s.who) && /^[a-z][a-z0-9-]*$/.test(s.saveAs ?? ""), `${f}: subject names who, and saveAs`);
           assert.ok((c.requires ?? []).includes("archive/1"), `${f}: a subject action is archive/1's`);

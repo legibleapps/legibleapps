@@ -1,0 +1,37 @@
+{
+  "id": "guests-unseen",
+  "title": "An app can't tell a guest from anyone else",
+  "requires": [
+    "guests/1"
+  ],
+  "steps": [
+    {
+      "app": "probe",
+      "as": "gail",
+      "path": "/whoami",
+      "says": "legible-user carries the contract's members, and nothing that says gail is a guest",
+      "expect": {
+        "status": 200,
+        "json": {
+          "keys": [
+            "email",
+            "iss",
+            "name",
+            "sub",
+            "tier"
+          ]
+        }
+      }
+    },
+    {
+      "app": "probe",
+      "as": "gail",
+      "path": "/echo",
+      "says": "and her tier, as anyone's",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "\"tier\":\"staff\""
+      }
+    }
+  ]
+}
