@@ -352,7 +352,8 @@ are reported as skipped, rather than fake it to pass.
 The runner caches each session, and runs the cases one at a time.
 
 `archive/1` needs no member of its own beyond `url("archive")`,
-`session(person, "archive")`, for `gail` as a guest, and `request`'s `bytes`: its cases use the
+`session(person, "archive")`, for `gail` as a guest, and `request`'s `bytes`
+(and `subject` gives `gus`'s id without signing him in): its cases use the
 archive's HTTP surface, which the profile defines, and write through the
 probe app.
 
