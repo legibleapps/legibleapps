@@ -365,6 +365,13 @@ the id the host's, for the person, as its sign-in names them. This profile
 doesn't fix the id's form, nor how a signer finds a person's, which follow
 the host's sign-in.
 
+A **guest** is a person the host's sign-in names as one; who that is
+follows the host's sign-in, as the subject id does. A guest is never a
+keeper: making one a keeper is `400`, and a guest who holds `keeper` acts
+as a `contributor`. Only a signer adds a guest to a folder; a keeper who
+isn't a signer gets `403`, and the same for a person the archive hasn't
+seen sign in, whom it can't yet tell from a guest.
+
 ### The own history
 
 `GET /api/history`, for its readers: a page in the journal's form
@@ -405,7 +412,8 @@ minute while the archive runs, whatever any folder's `takes` says.
 Where the table says a keeper, a signer may too; where it says its
 members, a signer may too. Anyone else gets `403` from a folder they are a
 member of, and `404` from one they aren't. A request the archive can't
-read, such as an unknown `role` or a filter that isn't one, is `400`.
+read, such as an unknown `role` or a filter that isn't one, is `400`, as is
+making a guest a keeper (§ Signing in).
 
 **An item** is one record filed, with the entry it came in:
 `{ seq, type, key, sha256, entry, body }`: the entry's `seq`, the record's
@@ -458,6 +466,7 @@ bodies.
 | An entry the archive missed (the journal expired before it read it, a restore, a rewrite) is shown to signers as a gap, by number | *not yet a case* |
 | Each object is encrypted with a key of its own, wrapped by each folder's key that holds it and by the own history's; a folder's key is opened only for its members' requests, and a closed folder's is deleted | *by review* |
 | No search index is written in clear: none is in the archive's storage or its off-node copy | *by review* |
+| A guest is never a keeper; only a signer adds one to a folder | [archive-guest](../conformance/cases/archive-guest.json) |
 | The archive fetches the organization's key set as served, at least daily and after each `keys.publish` intent, and shows signers a key or recipient that no `keys.publish` published | *not yet a case* |
 
 The cases write through the probe app, as `journal/1`'s do, and read the
@@ -1085,6 +1094,5 @@ Each as its own pull request, with its cases:
   `releases/1`.
 - **`archive/2`:** deliveries (uploads, feeds, what the host sends),
   intents with files, filed into folders with their files, read from the
-  journal (`journal/1` § Reading the journal); redaction, once
-  `journal/1` has it; and guests, once the host's sign-in says who is
-  one: never a keeper, and added to a folder only by a signer.
+  journal (`journal/1` § Reading the journal); and redaction, once
+  `journal/1` has it.

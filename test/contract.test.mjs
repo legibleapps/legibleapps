@@ -123,7 +123,7 @@ test("every case is well formed", () => {
         }
         if (["signOutEverywhere", "exchangeSession"].includes(s.action)) assert.ok(["alice", "sam"].includes(s.who), `${f}: ${s.action} names who`);
         if (s.action === "subject") {
-          assert.ok(["alice", "sam"].includes(s.who) && /^[a-z][a-z0-9-]*$/.test(s.saveAs ?? ""), `${f}: subject names who, and saveAs`);
+          assert.ok(["alice", "sam", "gail", "gus"].includes(s.who) && /^[a-z][a-z0-9-]*$/.test(s.saveAs ?? ""), `${f}: subject names who, and saveAs`);
           assert.ok((c.requires ?? []).includes("archive/1"), `${f}: a subject action is archive/1's`);
         }
         if (s.action === "exchangeSession") assert.equal(typeof s.expect?.session, "boolean", `${f}: exchangeSession expects a session or none`);
