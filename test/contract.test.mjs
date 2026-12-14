@@ -115,13 +115,17 @@ test("every case is well formed", () => {
         continue;
       }
       if (s.action !== undefined) {
-        assert.ok(["runSchedule", "setCredential", "install", "crash", "loseNode", "scanAtRest", "scanLogs", "scanAnswers", "scanOffNode", "tamperOffNode", "enableNativeApps", "disableNativeApps", "enrollmentToken", "revokeEnrollmentToken", "revokeNativeApp", "signOutEverywhere", "exchangeSession", "cliDeploy"].includes(s.action), `${f}: no action "${s.action}"`);
+        assert.ok(["runSchedule", "setCredential", "install", "crash", "loseNode", "scanAtRest", "scanLogs", "scanAnswers", "scanOffNode", "tamperOffNode", "enableNativeApps", "disableNativeApps", "enrollmentToken", "revokeEnrollmentToken", "revokeNativeApp", "signOutEverywhere", "exchangeSession", "cliDeploy", "subject"].includes(s.action), `${f}: no action "${s.action}"`);
         // Signing out, and trading a host session for an app's, name a person; the trade says what it expects.
         if (s.action === "cliDeploy") {
           assert.ok(typeof s.appDir === "string" && typeof s.token === "string", `${f}: cliDeploy names appDir and token`);
           assert.ok(s.tamper === undefined || ["dropFile", "alterFile"].includes(s.tamper), `${f}: no tamper "${s.tamper}"`);
         }
         if (["signOutEverywhere", "exchangeSession"].includes(s.action)) assert.ok(["alice", "sam", "gail"].includes(s.who), `${f}: ${s.action} names who`);
+        if (s.action === "subject") {
+          assert.ok(["alice", "sam", "gail", "gus"].includes(s.who) && /^[a-z][a-z0-9-]*$/.test(s.saveAs ?? ""), `${f}: subject names who, and saveAs`);
+          assert.ok((c.requires ?? []).includes("archive/1"), `${f}: a subject action is archive/1's`);
+        }
         if (s.action === "exchangeSession") assert.equal(typeof s.expect?.session, "boolean", `${f}: exchangeSession expects a session or none`);
         if (s.priorSession !== undefined) assert.ok(c.steps.slice(0, c.steps.indexOf(s)).some((o) => o.action === "signOutEverywhere" && o.who === s.who), `${f}: priorSession comes after ${s.who} signs out everywhere`);
         continue;
@@ -161,8 +165,19 @@ test("every case is well formed", () => {
         assert.ok(j && typeof j === "object" && Object.keys(j).every((k) => ["after", "newest", "entries", "files"].includes(k)), `${f}: journal is true or { after, newest, entries, files }`);
         if (j.entries !== undefined) assert.ok(Array.isArray(j.entries), `${f}: journal.entries is a list`);
         if (j.files !== undefined) assert.ok(Array.isArray(j.files) && j.files.every((l) => Array.isArray(l) && l.every((h) => typeof h === "string")), `${f}: journal.files is a list of lists of SHA-256s`);
-        assert.ok((c.requires ?? []).includes("journal/1"), `${f}: a journal expectation is journal/1's`);
+        assert.ok((c.requires ?? []).some((r) => ["journal/1", "archive/1"].includes(r)), `${f}: a journal expectation is journal/1's or archive/1's`);
       }
+      // filed: true, and bundle: true or { intents, intentsAbsent, bodies, bodiesAbsent } (archive/1).
+      if (s.expect.filed !== undefined) {
+        assert.equal(s.expect.filed, true, `${f}: filed is true`);
+        assert.ok((c.requires ?? []).includes("archive/1"), `${f}: a filed expectation is archive/1's`);
+      }
+      if (s.expect.bundle !== undefined && s.expect.bundle !== true) {
+        const b = s.expect.bundle;
+        assert.ok(b && typeof b === "object" && Object.keys(b).every((k) => ["intents", "intentsAbsent", "bodies", "bodiesAbsent"].includes(k)), `${f}: bundle is true or { intents, intentsAbsent, bodies, bodiesAbsent }`);
+        for (const k of Object.keys(b)) assert.ok(Array.isArray(b[k]), `${f}: bundle.${k} is a list`);
+      }
+      if (s.expect.bundle !== undefined) assert.ok((c.requires ?? []).includes("archive/1"), `${f}: a bundle expectation is archive/1's`);
       // priorSession: the session a person had before a sign-out the case made.
       if (s.priorSession !== undefined) {
         assert.ok(s.as, `${f}: priorSession is somebody's (as)`);

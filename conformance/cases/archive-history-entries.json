@@ -1,0 +1,67 @@
+{
+  "id": "archive-history-entries",
+  "title": "Every journal entry reaches the own history, exactly as the host signed it",
+  "steps": [
+    {
+      "as": "sam",
+      "path": "/api/journal?limit=1",
+      "says": "where the journal stands",
+      "saveJson": {
+        "n": "newest"
+      },
+      "expect": {
+        "status": 200,
+        "journal": true
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ah-one\",\"fields\":{\"note\":\"archive history\"}}]}",
+      "says": "alice applies an intent no folder takes",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "id": "id"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/history?after={var:n}",
+      "says": "the entry is in the own history, checked whole as a journal page is",
+      "retrySeconds": 60,
+      "expect": {
+        "status": 200,
+        "journal": {
+          "after": "{var:n}"
+        },
+        "entries": [
+          {
+            "id": "{var:id}-probe"
+          }
+        ]
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/api/journal?after={var:n}&limit=1",
+      "says": "and it is the same entry the journal holds",
+      "expect": {
+        "status": 200,
+        "journal": {
+          "after": "{var:n}"
+        }
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

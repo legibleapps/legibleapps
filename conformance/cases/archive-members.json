@@ -1,0 +1,259 @@
+{
+  "id": "archive-members",
+  "title": "A folder is shown only to its members; readers change nothing; changes are logged",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Members\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-members\\\"\"]}]}",
+      "says": "sam makes a folder, Members",
+      "saveJson": {
+        "f": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "action": "subject",
+      "who": "alice",
+      "saveAs": "alice",
+      "says": "Alice's subject id, as the host names them"
+    },
+    {
+      "action": "subject",
+      "who": "sam",
+      "saveAs": "sam",
+      "says": "Sam's subject id, as the host names them"
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders",
+      "says": "alice, in no folder, doesn't see it",
+      "expect": {
+        "status": 200,
+        "bodyExcludes": "{var:f}"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:f}",
+      "says": "to her it doesn't exist",
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:f}/entries",
+      "says": "nor its items",
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:f}/search?q=archive",
+      "says": "nor its search",
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:f}/export",
+      "says": "nor its export",
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"reader\"}",
+      "says": "she can't add herself",
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"reader\"}",
+      "says": "sam makes her a reader",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders",
+      "says": "now she sees it, as a reader",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "{var:f}"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:f}/entries",
+      "says": "and reads it",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:f}/export",
+      "says": "and exports it",
+      "expect": {
+        "status": 200,
+        "bundle": true
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"keeper\"}",
+      "says": "a reader can't change members",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "method": "PUT",
+      "path": "/api/folders/{var:f}/takes",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"takes\":[]}",
+      "says": "nor takes",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/lock",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{}",
+      "says": "nor lock it",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:f}/members/log",
+      "says": "the log says sam made her a reader",
+      "expect": {
+        "status": 200,
+        "entries": [
+          {
+            "by": {
+              "kind": "person",
+              "id": "{var:sam}"
+            },
+            "subject": {
+              "kind": "person",
+              "id": "{var:alice}"
+            },
+            "role": "reader",
+            "previous": "none"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"none\"}",
+      "says": "sam removes her",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:f}/entries",
+      "says": "her next read is 404",
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/members/log",
+      "says": "and the removal is logged",
+      "expect": {
+        "status": 200,
+        "entries": [
+          {
+            "by": {
+              "kind": "person",
+              "id": "{var:sam}"
+            },
+            "subject": {
+              "kind": "person",
+              "id": "{var:alice}"
+            },
+            "role": "none",
+            "previous": "reader"
+          }
+        ]
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

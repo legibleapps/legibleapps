@@ -103,7 +103,7 @@ Steps run in order. Most are one request:
 
 | Field | Meaning |
 |---|---|
-| `app` | The app's id, whose hostname the request goes to. Absent: the host's own hostname |
+| `app` | The app's id, whose hostname the request goes to; `archive`, the archive's (`archive/1`). Absent: the host's own hostname |
 | `as` | Who makes it, signed in: `alice` (staff), `sam` (signer), or `gail` (staff, a guest named for `probe` alone, for `guests/1`). Absent: nobody |
 | `sessionAt` | Use the person's session at this other app instead (to show it isn't accepted) |
 | `priorSession` | `true`: use the session the person had there before the case's `signOutEverywhere` (to show it no longer opens). Without it, a step after the sign-out signs in again |
@@ -149,7 +149,9 @@ Steps run in order. Most are one request:
 | `records` | the body is the host's records export (`{ records: [...] }`, `releases/1`), and for each object listed, some record has everything it names, as `entries` |
 | `recordsVerified` | `true`: every record on that page has its own `signature` that verifies, as the contract's § A record's signature says, by a key in the host's key set at `/.well-known/legible-records/keys.json` |
 | `signedRecord` | the body is JSON, and its member of this name is a record whose own `signature` verifies the same way, and covers its stamped `by` |
-| `journal` | `true`, or `{ after, newest, entries, files }`: the body is a page of the journal (`journal/1`), checked whole, below |
+| `journal` | `true`, or `{ after, newest, entries, files }`: the body is a page of the journal (`journal/1`), or of the archive's own history (`archive/1`), checked whole, below |
+| `filed` | `true`: the body is a folder's page of items (`archive/1`), each checked, below |
+| `bundle` | `true`, or `{ intents, intentsAbsent, bodies, bodiesAbsent }`: the body is an export from the archive (`archive/1`), checked, below |
 
 A `minSeconds` or `maxSeconds` may instead be `{ "param", "times", "plus" }`:
 a parameter of a profile the case requires, times `times` (1 if absent),
@@ -178,6 +180,22 @@ member that must be absent (an op's `previous`, on a create). A list is
 matched by its indexes, and `length`: `{ "length": 1, "0": { … } }`. `files`
 holds one list for each entry on the page, in order: the SHA-256s of the
 files the page lists for it, in the order given, `[]` for none.
+
+`filed` checks each item of `entries`, as `archive/1` defines one: its
+`entry` an intent signed by a key in the host's key set under the
+`intent` context, with no op's `body`, its `seq` the entry's; one of the
+entry's puts the item's type, key and content hash; and its `body` that
+record's canonical line and `\n`, its content hash the item's.
+
+`bundle` opens the body's bytes as a Legible Records bundle and checks it
+with the Legible Records tools: its signature by a key in the archive's
+key set (`/.well-known/legible-records/keys.json` on the archive's
+hostname), the publisher that hostname; the bundle sound (hashes, file
+list); `records/intent.ndjson` sorted by `id`, each intent's `sig` by the
+host's key set as above; and each body an op points at in the bundle, its
+bytes' SHA-256 the attachment's and its content hash the op's. `intents`
+are matched as `entries` matches; `bodies` are record keys whose put
+carries its body, and `bodiesAbsent` keys whose put is named without one.
 
 Messages a runtime gives (such as `record type not granted`) are part of
 the contract where a case checks them; the contract says which.
@@ -283,9 +301,10 @@ runtime running with those apps installed, and returns the members below.
 | Member | Does |
 |---|---|
 | `name` | The runtime's name, for the report |
-| `url(app)` | The origin of an app's hostname, or of the host's for `null` |
-| `session(person, app)` | Signs `person` (`{ sub, name, tier, guest?, apps? }`) in, as a guest named for the apps listed in `apps` (their ids) when `guest` is `true` (`guests/1`), their end after the run, and returns the `Cookie` header a browser would then send to that app (or to the host, for `null`) |
-| `request(url, { method, headers, body })` | Makes one request (`body` a string, or bytes for a release), following no redirects, with the path exactly as the URL has it (`.` and `..` segments not resolved), and returns `{ status, headers, body }`, with header names in lowercase; an accepted WebSocket handshake is `101` |
+| `url(app)` | The origin of an app's hostname, or of the host's for `null`. For `archive/1`, `url("archive")` is the archive's |
+| `session(person, app)` | Signs `person` (`{ sub, name, tier, guest?, apps? }`) in, as a guest named for the apps listed in `apps` (their ids) when `guest` is `true` (`guests/1`), their end after the run, and returns the `Cookie` header a browser would then send to that app (or to the host, for `null`; for `archive/1`, to the archive, for `"archive"`, through the host's exchange) |
+| `subject(person)` | For `archive/1`: `person`'s subject id, as the host names them and a signer gives it in `{ "kind": "person", "id": … }` to make them a member or a reader. A case gets it with the action `subject` (`who`, and `saveAs`, the name of the value it saves) |
+| `request(url, { method, headers, body })` | Makes one request (`body` a string, or bytes for a release), following no redirects, with the path exactly as the URL has it (`.` and `..` segments not resolved), and returns `{ status, headers, body }`, with header names in lowercase; an accepted WebSocket handshake is `101`. For `archive/1`, it also returns `bytes`, the body as bytes, which an export (a zip) needs |
 | `signOutEverywhere(person)` | *Optional.* The person signs out at the host, as its own sign-out page has them do it (the reference runtime: `POST /auth/logout` from the host's origin, with their session there). Sessions the adapter keeps for them are forgotten: the next `session` signs in again |
 | `appSession(hostCookie, app)` | *Optional.* The second half of `session`: trades a session at the host (its `Cookie` header, as `session(person, null)` gave it) for one at the app, without signing anyone in. Resolves to the app's `Cookie` header, or to `null` if the host gives none |
 | `runSchedule(app)` | *Optional.* Starts the app's job now. It resolves once the run has started, whether or not the run then succeeds: a case reads what the job did from the app |
@@ -331,6 +350,12 @@ are reported as skipped, rather than fake it to pass.
   `start` (the reference runtime's adapter allows it 120). Each case has 60.
 
 The runner caches each session, and runs the cases one at a time.
+
+`archive/1` needs no member of its own beyond `url("archive")`,
+`session(person, "archive")`, for `gail` as a guest, `subject(person)`
+(which gives `gus`'s id without signing him in) and `request`'s `bytes`: its
+cases use the archive's HTTP surface, which the profile defines, and write
+through the probe app.
 
 `releases/1` needs no member of its own: its cases use the host's own
 HTTP surface, which the profile defines, signed in as `sam`.

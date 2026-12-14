@@ -1,0 +1,121 @@
+{
+  "id": "archive-history-readers",
+  "title": "Only signers, and readers a signer adds, read the own history",
+  "steps": [
+    {
+      "app": "archive",
+      "path": "/api/history",
+      "says": "nobody signed in gets 401",
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/history",
+      "says": "staff who aren't readers get 403",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "action": "subject",
+      "who": "alice",
+      "saveAs": "alice",
+      "says": "Alice's subject id, as the host names them"
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "method": "POST",
+      "path": "/api/history/readers",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"reader\"}",
+      "says": "alice can't add herself",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/history/readers",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"reader\"}",
+      "says": "sam adds alice as a reader",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/history/readers",
+      "says": "she is listed",
+      "expect": {
+        "status": 200,
+        "bodyIncludes": "{var:alice}"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/history?limit=1",
+      "says": "alice reads the own history",
+      "expect": {
+        "status": 200,
+        "journal": true
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/history/readers",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"none\"}",
+      "says": "sam removes her",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/history?limit=1",
+      "says": "her next read is refused",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/history/readers",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"keeper\"}",
+      "says": "the own history has readers only",
+      "expect": {
+        "status": 400
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

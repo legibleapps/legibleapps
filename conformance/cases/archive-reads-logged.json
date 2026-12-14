@@ -1,0 +1,91 @@
+{
+  "id": "archive-reads-logged",
+  "title": "Every read of a folder is in its read log",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Reads\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-reads\\\"\"]}]}",
+      "says": "sam makes a folder, Reads",
+      "saveJson": {
+        "f": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "action": "subject",
+      "who": "alice",
+      "saveAs": "alice",
+      "says": "Alice's subject id, as the host names them"
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"reader\"}",
+      "says": "alice is a reader",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:f}/entries",
+      "says": "alice reads the folder",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/folders/{var:f}/export",
+      "says": "and exports it",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/reads",
+      "says": "the read log has both, by alice",
+      "expect": {
+        "status": 200,
+        "entries": [
+          {
+            "who": {
+              "kind": "person",
+              "id": "{var:alice}"
+            },
+            "what": "/api/folders/{var:f}/entries"
+          },
+          {
+            "who": {
+              "kind": "person",
+              "id": "{var:alice}"
+            },
+            "what": "/api/folders/{var:f}/export"
+          }
+        ]
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

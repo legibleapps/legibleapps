@@ -313,6 +313,176 @@ clock it can move, a signer it can stop. `journal-host-writes` needs
 `journal-restart` [`durability/1`](#durability1), whose `crash()` it uses,
 and `journal-access-log` [`access-log/1`](#access-log1).
 
+## archive/1
+
+The host keeps its own history past the journal's window, and files what
+it keeps into folders, each readable only by the people named in it: a
+promise to the organization whose work is on the host, and to the people it
+shares a folder with, such as an auditor. Claimed only with `journal/1`
+and `guests/1`: the archive reads the journal, and keeps guests from
+running folders.
+
+The archive is a service of the host's, not an app: it has its own
+hostname, the label `archive` (a deploy refuses an app with that id:
+`id archive is taken`), and its own storage
+and key. It reads only the journal, so everything it keeps is an intent the
+host signed, and it writes nothing back. Its design is outposts'
+[archive design](https://github.com/Monorail-Tech/outposts/blob/main/docs/superpowers/specs/2026-12-01-archive-design.md);
+this profile is the part a case can see.
+
+This version keeps the host's own records, and none of the files their
+intents give (app contract § Intents, Files). Deliveries (bundles and
+emails others send, a feed's bundles, what the host sends) are intents
+with files, which the journal lists and serves; filing them, with their
+files, comes in a later version, as does redaction, which `journal/1`
+doesn't have yet.
+
+### Words
+
+- **The own history** is the archive's checked copy of the journal: every
+  entry, as the host signed it, with its bodies. It isn't a folder. Signers
+  read it, and readers a signer adds.
+- **A folder** is a named part of the own history, filed from it: the
+  records its `takes` picks, with the entry each came in. Each has members,
+  each with a role: `reader`, `contributor` or `keeper`, each including the
+  one before. Signers see and run every folder.
+- **A subject** names whom a role is granted to:
+  `{ "kind": "person", "id": "<the archive's id for the person>" }`. Later
+  versions may add kinds.
+
+### Signing in
+
+The archive is at its own hostname, `archive.` and the host's. A person
+signs in through the host, as at an app, however the host signs people in.
+A session for an app doesn't open the archive, nor does the archive's
+session open an app. Nobody signed in
+gets `401` from every `/api/` path below; a person signed in who may not
+see what they asked for gets `403` from the own history and `404` from a
+folder, so that a folder's existence isn't shown to someone who isn't in
+it.
+
+A **subject** is who a role is granted to: `{ "kind": "person", "id": "…" }`,
+the id the host's, for the person, as its sign-in names them. This profile
+doesn't fix the id's form, nor how a signer finds a person's, which follow
+the host's sign-in.
+
+A **guest** is as `guests/1` has it: a person the host signs in as one,
+which the host tells the archive each time they sign in to it. A guest is
+never a keeper: making one a keeper is `400`, and a guest who holds
+`keeper` acts as a `contributor`. Only a signer adds a guest to a folder; a keeper who
+isn't a signer gets `403`, and the same for a person the archive hasn't
+seen sign in, whom it can't yet tell from a guest.
+
+### The own history
+
+`GET /api/history`, for its readers: a page in the journal's form
+(§ `journal/1`, Reading the journal), with the same `after`, `limit` and
+`wait` and the same `400`s. `entries` are the archived entries after
+`after`, each exactly as the host signed it, its puts' bodies in `bodies`;
+`newest` is the last `seq` the archive holds, and `oldest` the first.
+
+An entry reaches the own history once it is in the journal, within a
+minute while the archive runs, whatever any folder's `takes` says.
+
+| Request | Answer |
+|---|---|
+| `POST /api/history/readers`, JSON `{ subject, role }` | For a signer: `role` `reader` adds the subject as a reader of the own history, `none` removes them; `200`. Anything else `400` |
+| `GET /api/history/readers` | For a signer: `{ "readers": [{ subject }] }` |
+| `GET /api/history/export?from=<day>&to=<day>` | For a signer: the entries applied on those days, both included, as a bundle (§ Exports) |
+
+### Folders
+
+| Request | Who | Answer |
+|---|---|---|
+| `POST /api/folders`, JSON `{ name, takes }` | a signer | `201` and `{ id }`. `name` is text of 1 to 200 characters; `takes` a list of filters (below), empty or absent for none. Anything else `400` |
+| `GET /api/folders` | anyone signed in | `{ "folders": [{ id, name, role }] }`: the folders the person may see, and no other; `role` is theirs, `signer` for a signer |
+| `GET /api/folders/<id>` | its members | `{ id, name, takes, locked, hold, members: [{ subject, role }] }` |
+| `POST /api/folders/<id>/members`, JSON `{ subject, role }` | a keeper | `role` `reader`, `contributor` or `keeper` grants it, `none` removes the subject; `200` |
+| `GET /api/folders/<id>/members/log` | its members | `{ "entries": [{ at, by, subject, role, previous }] }`: every change of members, oldest first, `by` the subject who made it and `previous` the role before (`none`) |
+| `PUT /api/folders/<id>/takes`, JSON `{ takes }` | a keeper | `200`; it applies to entries archived from then on |
+| `POST /api/folders/<id>/backfill`, JSON `{ preview }` | a keeper | Files from the own history what `takes` picks and the folder doesn't hold: `{ "entries": [...] }`, the items filed. With `preview` `true`, the same items, and nothing filed |
+| `POST /api/folders/<id>/lock` | a keeper | `200`. One way: nothing is filed in a locked folder, and nothing unlocks it |
+| `POST /api/folders/<id>/hold`, JSON `{ on }` | a signer | Puts the folder under legal hold, or lifts it; `200` |
+| `DELETE /api/folders/<id>` | a signer | Closes the folder: `200`, and it is gone, for every request, from then on. Under hold, `409` |
+| `GET /api/folders/<id>/entries?after=<seq>` | its members | The items filed, by `seq`, after `after` (0 if absent): `{ "entries": [...] }` |
+| `GET /api/folders/<id>/undecided` | a keeper | Items `takes` could decide neither way, never filed: `{ "entries": [{ seq, type, key, sha256 }] }` |
+| `GET /api/folders/<id>/search?q=<text>` | its members | The filed items whose record's text holds every word of `q`: `{ "entries": [...] }` |
+| `GET /api/folders/<id>/reads` | its members | `{ "entries": [{ at, who, what }] }`: each read of the folder, `who` the subject and `what` the path, oldest first |
+| `GET /api/folders/<id>/export` | its members | The folder as a bundle (§ Exports) |
+
+Where the table says a keeper, a signer may too; where it says its
+members, a signer may too. Anyone else gets `403` from a folder they are a
+member of, and `404` from one they aren't. A request the archive can't
+read, such as an unknown `role` or a filter that isn't one, is `400`, as is
+making a guest a keeper (§ Signing in).
+
+**An item** is one record filed, with the entry it came in:
+`{ seq, type, key, sha256, entry, body }`: the entry's `seq`, the record's
+type, key and content hash, `entry` the entry as the host signed it with
+no op's `body`, and `body` the record's canonical line and `\n`, as the
+journal gave it.
+
+**Filing.** `takes` is a list of filters in the form of Legible Records
+[§ Filters](https://github.com/legiblerecords/spec/blob/main/spec/filters.md),
+each `{ type, where }`, evaluated by
+[§ Evaluating filters](https://github.com/legiblerecords/spec/blob/main/spec/evaluating-filters.md)
+against each record an entry puts, as signed. A record a filter picks
+(**in**) is filed, with its entry; one no filter picks is not. One a
+filter can't decide (**unknown**) and none picks is not filed, and is
+listed as undecided. Filing never reads which app applied the intent or
+what it asked for. An intent's other records are named in the item's
+entry by their hashes, never with their bodies.
+
+### Exports
+
+An export is a Legible Records bundle, a zip, signed by the archive: its
+`manifest.sig` by a key in the archive's own key set, at
+`/.well-known/legible-records/keys.json` on the archive's hostname, whose
+publisher is that hostname. It holds the entries as a record set,
+`records/intent.ndjson`, sorted by `id`, each exactly as the host signed
+it, and each body it holds as an attachment, `files/<sha256>`, its op
+pointing at it with `body` (Legible Records § Intents in a bundle). A
+folder's export holds the entries of its items and only its items'
+bodies.
+
+### Guarantees
+
+| Guarantee | Cases |
+|---|---|
+| Every journal entry reaches the own history, exactly as the host signed it, with its bodies, whatever any folder takes | [archive-history-entries](../conformance/cases/archive-history-entries.json) |
+| Only signers, and readers a signer adds, read the own history; a removed reader's next read is refused | [archive-history-readers](../conformance/cases/archive-history-readers.json) |
+| The archive opens only with its own session from the host: not with an app's, and not with none | [archive-session-own](../conformance/cases/archive-session-own.json) |
+| A deploy refuses the app id `archive`, saying `id archive is taken` | [archive-label](../conformance/cases/archive-label.json) |
+| A folder files each record its `takes` picks, with the signed entry it came in, and no record it doesn't pick; a record it can't decide is listed as undecided, not filed; an intent's other records are named only by hash | [archive-filing](../conformance/cases/archive-filing.json) |
+| A change of `takes` applies from then on; a backfill files what the new `takes` picks from the own history, and its preview files nothing; removing a filter takes nothing out | [archive-takes-forward](../conformance/cases/archive-takes-forward.json) |
+| A folder is shown only to its members and signers: to anyone else it is absent from the list and `404` everywhere; a removed member's next read is `404` | [archive-members](../conformance/cases/archive-members.json) |
+| Readers read and export but change nothing; a keeper changes members, `takes` and the lock, but can't set a hold or close the folder; every change of members is logged with who made it | [archive-members](../conformance/cases/archive-members.json), [archive-keeper](../conformance/cases/archive-keeper.json) |
+| A locked folder files nothing more, and stays locked | [archive-keeper](../conformance/cases/archive-keeper.json) |
+| Two folders never show each other's items, by any request, search included | [archive-separate](../conformance/cases/archive-separate.json) |
+| Search finds a folder's items by the words in their records, including one filed after an earlier search, and nothing it doesn't hold | [archive-search](../conformance/cases/archive-search.json) |
+| Every read of a folder is in its read log | [archive-reads-logged](../conformance/cases/archive-reads-logged.json) |
+| An export is a bundle signed by the archive's key set; its entries verify by the host's, and a folder's holds only its items' bodies | [archive-export](../conformance/cases/archive-export.json) |
+| A folder under hold can't be closed; a closed folder is gone, and the own history still holds its entries | [archive-close](../conformance/cases/archive-close.json) |
+| With `access-log/1`, an export from the archive is an `export` entry in the host's access log | [archive-access-log](../conformance/cases/archive-access-log.json) |
+| An entry the archive missed (the journal expired before it read it, a restore, a rewrite) is shown to signers as a gap, by number | *not yet a case* |
+| Each object is encrypted with a key of its own, wrapped by each folder's key that holds it and by the own history's; a folder's key is opened only for its members' requests, and a closed folder's is deleted | *by review* |
+| No search index is written in clear: none is in the archive's storage or its off-node copy | *by review* |
+| A guest is never a keeper; only a signer adds one to a folder | [archive-guest](../conformance/cases/archive-guest.json) |
+| The archive fetches the organization's key set as served, at least daily and after each `keys.publish` intent, and shows signers a key or recipient that no `keys.publish` published | *not yet a case* |
+
+The cases write through the probe app, as `journal/1`'s do, and read the
+archive as `sam`, a signer, and `alice`, staff, whom `sam` adds to folders.
+Every read of the own history in a case is checked whole, as a journal
+page is (conformance/README.md, `journal`), so an entry read from the
+journal and from the own history must be the same entry. Each item is
+checked by `filed` and each export by `bundle`. `archive-access-log` needs
+[`access-log/1`](#access-log1) as well.
+
+The by-review guarantees are about storage no request shows. An outsider
+has no case because the cases' people are staff and a signer, and the
+key-set watch none because a case can't change what the host's domain
+serves. Both need something from the adapter that no adapter has yet.
+
 ## streams-bounded/1
 
 A job publishing a large set through a stream writer (`STREAMS.begin`, in
@@ -977,3 +1147,7 @@ Each as its own pull request, with its cases:
 - **`catalogs/1`:** apps from a publisher's catalog, which the host
   polls, and updates within what was approved. Claimed only with
   `releases/1`.
+- **`archive/2`:** deliveries (uploads, feeds, what the host sends),
+  intents with files, filed into folders with their files, read from the
+  journal (`journal/1` § Reading the journal); and redaction, once
+  `journal/1` has it.

@@ -1,0 +1,136 @@
+{
+  "id": "archive-export",
+  "title": "An export is a bundle signed by the archive; its entries verify by the host's key set",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Export\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-export\\\"\"]}]}",
+      "says": "sam makes a folder, Export",
+      "saveJson": {
+        "f": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "as": "sam",
+      "path": "/api/journal?limit=1",
+      "says": "where the journal stands",
+      "saveJson": {
+        "n": "newest"
+      },
+      "expect": {
+        "status": 200,
+        "journal": true
+      }
+    },
+    {
+      "app": "probe",
+      "as": "alice",
+      "method": "POST",
+      "path": "/records/apply",
+      "headers": {
+        "origin": "{app}"
+      },
+      "body": "{\"intent\":\"probe.pair\",\"ops\":[{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ae-in\",\"fields\":{\"note\":\"archive-export\"}},{\"op\":\"put\",\"type\":\"example.probe.note\",\"key\":\"ae-out\",\"fields\":{\"note\":\"not exported\"}}]}",
+      "says": "an intent with a record for the folder and one not",
+      "expect": {
+        "status": 200
+      },
+      "saveJson": {
+        "id": "id"
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/history?after={var:n}",
+      "says": "it is in the own history",
+      "retrySeconds": 60,
+      "expect": {
+        "status": 200,
+        "journal": {
+          "after": "{var:n}"
+        },
+        "entries": [
+          {
+            "id": "{var:id}-probe"
+          }
+        ]
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/folders/{var:f}/export",
+      "says": "the folder's export: signed by the archive, holding the entry and only ae-in's body",
+      "expect": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/zip"
+        },
+        "bundle": {
+          "intents": [
+            {
+              "id": "{var:id}-probe"
+            }
+          ],
+          "bodies": [
+            "ae-in"
+          ],
+          "bodiesAbsent": [
+            "ae-out"
+          ]
+        }
+      }
+    },
+    {
+      "app": "archive",
+      "path": "/.well-known/legible-records/keys.json",
+      "says": "the archive's key set, which anyone may fetch",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "path": "/api/history/export?from=2000-01-01&to=2999-12-31",
+      "says": "only a signer exports the own history",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "path": "/api/history/export?from=2000-01-01&to=2999-12-31",
+      "says": "sam's holds the entry with both bodies",
+      "expect": {
+        "status": 200,
+        "bundle": {
+          "intents": [
+            {
+              "id": "{var:id}-probe"
+            }
+          ],
+          "bodies": [
+            "ae-in",
+            "ae-out"
+          ]
+        }
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

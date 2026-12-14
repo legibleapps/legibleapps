@@ -1,0 +1,185 @@
+{
+  "id": "archive-guest",
+  "title": "A guest is never a keeper, and only a signer adds a guest, or someone not yet seen, to a folder",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Guest\",\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-guest\\\"\"]}]}",
+      "says": "sam makes a folder, Guest",
+      "saveJson": {
+        "f": "id"
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "action": "subject",
+      "who": "alice",
+      "saveAs": "alice",
+      "says": "Alice's subject id, as the host names them"
+    },
+    {
+      "action": "subject",
+      "who": "gail",
+      "saveAs": "gail",
+      "says": "Gail's, a guest's"
+    },
+    {
+      "action": "subject",
+      "who": "gus",
+      "saveAs": "gus",
+      "says": "Gus's, a guest the archive never sees sign in"
+    },
+    {
+      "app": "archive",
+      "as": "gail",
+      "method": "GET",
+      "path": "/api/folders",
+      "says": "gail signs in to the archive, as a guest, and is in no folder",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:gail}\"},\"role\":\"keeper\"}",
+      "says": "not even a signer makes a guest a keeper",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:alice}\"},\"role\":\"keeper\"}",
+      "says": "sam makes alice a keeper",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:gail}\"},\"role\":\"reader\"}",
+      "says": "a keeper who isn't a signer doesn't add a guest",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "alice",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:gus}\"},\"role\":\"reader\"}",
+      "says": "nor someone the archive hasn't seen sign in, whom it can't tell from a guest",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:gail}\"},\"role\":\"contributor\"}",
+      "says": "a signer adds either: gail, as a contributor",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:gus}\"},\"role\":\"reader\"}",
+      "says": "and gus, as a reader",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "gail",
+      "method": "GET",
+      "path": "/api/folders/{var:f}",
+      "says": "gail sees the folder",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "app": "archive",
+      "as": "gail",
+      "method": "PUT",
+      "path": "/api/folders/{var:f}/takes",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"takes\":[{\"type\":\"example.probe.note\",\"where\":[\"note = \\\"archive-guest\\\"\"]}]}",
+      "says": "but runs nothing in it",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders/{var:f}/members",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"subject\":{\"kind\":\"person\",\"id\":\"{var:gail}\"},\"role\":\"keeper\"}",
+      "says": "nor can a signer make her its keeper now she's a member",
+      "expect": {
+        "status": 400
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}
