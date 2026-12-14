@@ -142,7 +142,7 @@ Its headers:
 
 | Header | Holds |
 |---|---|
-| `legible-user` | JSON: `sub`, `iss`, `name`, `email`, `tier` (`staff` or `signer`) of the person. `iss` names who signed them in; a runtime run for development, which signs nobody in for real, gives `dev`, and `<sub>@example.test` for `email` |
+| `legible-user` | JSON: `sub`, `iss`, `name`, `email`, `tier` (`staff` or `signer`) of the person. `iss` names who vouches for the person: the host itself when it keeps its own list of people (one name for everyone, however they sign in: a passkey, an identity provider), or else the identity provider that signed them in. `iss` and `sub` together name one person; a runtime run for development, which signs nobody in for real, gives `dev`, and `<sub>@example.test` for `email` |
 | `legible-actor` | A token to sign records as that person, for this app, **only while this request is being answered**: once the app has answered, it signs nothing (and in any case not after five minutes). **Only on a request other than `GET` or `HEAD`** |
 | `legible-app` | The app's id |
 | `legible-base` | `""`: the app is at its hostname's root |
