@@ -104,7 +104,7 @@ Steps run in order. Most are one request:
 | Field | Meaning |
 |---|---|
 | `app` | The app's id, whose hostname the request goes to; `archive`, the archive's (`archive/1`). Absent: the host's own hostname |
-| `as` | Who makes it, signed in: `alice` (staff), `sam` (signer), `gail` (staff, a guest named for `probe` alone, for `guests/1`), or `otto` (staff, a member from outside the organization, for `archive/1`). Absent: nobody |
+| `as` | Who makes it, signed in: `alice` (staff), `sam` (signer), `gail` (staff, a guest named for `probe` alone, for `guests/1`), `gwen` (a signer, a guest named for `probe` alone, for `archive/1`), or `otto` (staff, a member from outside the organization, for `archive/1`). Absent: nobody |
 | `sessionAt` | Use the person's session at this other app instead (to show it isn't accepted) |
 | `priorSession` | `true`: use the session the person had there before the case's `signOutEverywhere` (to show it no longer opens). Without it, a step after the sign-out signs in again |
 | `method` | Default `GET` |
@@ -352,10 +352,18 @@ are reported as skipped, rather than fake it to pass.
 The runner caches each session, and runs the cases one at a time.
 
 `archive/1` needs no member of its own beyond `url("archive")`,
-`session(person, "archive")`, for `gail` as a guest and `otto` as from
+`session(person, "archive")`, for `gail` and `gwen` as guests and `otto` as from
 outside, `subject(person)` (which gives `gus`'s id without signing him in)
 and `request`'s `bytes`: its cases use the archive's HTTP surface, which
 the profile defines, and write through the probe app.
+
+The archive's key set names its hostname as its publisher, and Legible
+Records takes a publisher only as a domain of two labels or more: a
+runtime run on `localhost` runs these cases at a host such as
+`outpost.localhost`, which a browser treats as `localhost` too, so its
+`Secure` cookies still hold over `http`. `archive-sign-in-return` is a
+browser step at the archive's hostname, so `browserLaunchOptions` must
+reach it.
 
 `releases/1` needs no member of its own: its cases use the host's own
 HTTP surface, which the profile defines, signed in as `sam`.

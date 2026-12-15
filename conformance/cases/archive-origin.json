@@ -1,0 +1,64 @@
+{
+  "id": "archive-origin",
+  "title": "A write needs the archive's own Origin",
+  "steps": [
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app:probe}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"From probe\"}",
+      "says": "a write from an app's page is refused",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"From nowhere\"}",
+      "says": "so is one with no Origin",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "GET",
+      "path": "/api/folders",
+      "says": "neither made a folder",
+      "expect": {
+        "status": 200,
+        "bodyExcludes": "From "
+      }
+    },
+    {
+      "app": "archive",
+      "as": "sam",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"From the archive\"}",
+      "says": "from the archive's own origin, it is made",
+      "expect": {
+        "status": 201
+      }
+    }
+  ],
+  "requires": [
+    "archive/1"
+  ]
+}

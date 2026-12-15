@@ -1,6 +1,6 @@
 {
   "id": "archive-guest",
-  "title": "A guest is never a keeper, and only a signer adds a guest, or someone not yet seen, to a folder",
+  "title": "A guest is never a keeper, nor a signer in the archive, and only a signer adds a guest, or someone not yet seen, to a folder",
   "steps": [
     {
       "app": "archive",
@@ -176,6 +176,31 @@
       "says": "nor can a signer make her its keeper now she's a member",
       "expect": {
         "status": 400
+      }
+    },
+    {
+      "app": "archive",
+      "as": "gwen",
+      "method": "POST",
+      "path": "/api/folders",
+      "headers": {
+        "origin": "{app}",
+        "content-type": "application/json"
+      },
+      "body": "{\"name\":\"Gwen's\"}",
+      "says": "gwen, a guest who is a signer, makes no folder: she is no signer in the archive",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "app": "archive",
+      "as": "gwen",
+      "method": "GET",
+      "path": "/api/history",
+      "says": "and reads no own history",
+      "expect": {
+        "status": 403
       }
     }
   ],
